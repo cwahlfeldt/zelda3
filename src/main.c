@@ -29,6 +29,14 @@
 #include "util.h"
 #include "audio.h"
 
+// Ours: an app has the game in it: the iPad app and the Apple TV app (ios/), or the Android app
+// (android/). The app has the settings screen and the on-screen controls (the Host_ functions).
+#if defined(__IPHONEOS__) || defined(__ANDROID__)
+#define HOST_APP 1
+#else
+#define HOST_APP 0
+#endif
+
 static bool g_run_without_emu = 0;
 
 // Forwards
@@ -331,7 +339,7 @@ static const struct RendererFuncs kSdlRendererFuncs  = {
 
 void OpenGLRenderer_Create(struct RendererFuncs *funcs, bool use_opengl_es);
 
-#ifdef __IPHONEOS__
+#if HOST_APP
 static bool g_main_loop_runs;
 // Ours, for the iPad app. iPadOS ends an app in the background with no quit event, so the app
 // asks for the autosave on its way there. It asks for a load when it put newer saves in the folder.
@@ -344,10 +352,11 @@ void Zelda3_Autosave(bool load) {
     HandleCommand((load ? kKeys_Load : kKeys_Save) + 0, true);
 }
 
-// Ours, for the iPad app's settings screen (ios/Zelda3/Settings.swift). The game's loop asks the
-// app each frame. The screen shows from Host_Settings, so the game stands still under it. After
-// a change to the settings the loop ends as at a quit, and the app calls main again
-// (Zelda3_StartsAgain). That run reads the new settings and keeps the machine with its state.
+// Ours, for the app's settings screen (Settings.swift in ios/Zelda3, SettingsPanel.kt in
+// android/). The game's loop asks the app each frame. The screen shows from Host_Settings, so the
+// game stands still under it. After a change to the settings the loop ends as at a quit, and the
+// app calls main again (Zelda3_StartsAgain). That run reads the new settings and keeps the machine
+// with its state.
 bool Host_WantsSettings(void);
 bool Host_Settings(void);
 // The app plays the vibration itself: ios/Zelda3/Rumble.swift says why.
@@ -410,11 +419,11 @@ int main(int argc, char** argv) {
   // Ours: a start after the app's settings screen loads these again too, for a new Link sprite.
   LoadAssets();
   LoadLinkGraphics();
-#ifdef __IPHONEOS__
+#if HOST_APP
   if (!g_start_again)
 #endif
     ZeldaInitialize();
-#ifdef __IPHONEOS__
+#if HOST_APP
   // Ours: a wide frame takes the shape of the device's screen, not the shape the setting names.
   SDL_Rect screen;
   if (g_config.extended_aspect_ratio && SDL_InitSubSystem(SDL_INIT_VIDEO) == 0 && SDL_GetDisplayBounds(0, &screen) == 0) {
@@ -479,9 +488,9 @@ int main(int argc, char** argv) {
 
   bool opengl_es = g_config.output_method == kOutputMethod_OpenGL_ES;
   bool opengl = opengl_es || g_config.output_method == kOutputMethod_OpenGL;
-#ifdef __IPHONEOS__
-  // Ours: the frame fills the screen, at the screen's full resolution. iOS and tvOS have no
-  // OpenGL but OpenGL ES.
+#if HOST_APP
+  // Ours: the frame fills the screen, at the screen's full resolution. iOS, tvOS and Android have
+  // no OpenGL but OpenGL ES.
   g_win_flags = SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_ALLOW_HIGHDPI;
   opengl_es = opengl;
 #endif
@@ -552,7 +561,7 @@ int main(int argc, char** argv) {
   uint32 frameCtr = 0;
   bool audiopaused = true;
 
-#ifdef __IPHONEOS__
+#if HOST_APP
   if (g_start_again) {
     g_start_again = false;
     ZeldaApuLock();
@@ -562,7 +571,7 @@ int main(int argc, char** argv) {
 #endif
   if (g_config.autosave)
     HandleCommand(kKeys_Load + 0, true);
-#ifdef __IPHONEOS__
+#if HOST_APP
   g_main_loop_runs = true;
   g_host_has_settings = true;
 #endif
@@ -604,12 +613,21 @@ int main(int argc, char** argv) {
       case SDL_QUIT:
         running = false;
         break;
+#ifdef __ANDROID__
+      case SDL_APP_WILLENTERBACKGROUND:  // Ours: Android can end the app after this with no word.
+        Zelda3_Autosave(false);
+        break;
+      case SDL_RENDER_DEVICE_RESET:  // Ours: the system dropped the OpenGL context. Make all anew.
+        g_start_again = true, g_main_loop_runs = false;
+        running = false;
+        break;
+#endif
       }
     }
 
     CompanionApi_Poll();
 
-#ifdef __IPHONEOS__
+#if HOST_APP
     // The app asks each frame, and the start menu's Settings entry asks with its flag.
     bool wants_settings = Host_WantsSettings();
     if (wants_settings || g_host_wants_settings) {
@@ -646,7 +664,7 @@ int main(int argc, char** argv) {
     if (g_input1_state & 0xf0)
       g_gamepad_buttons = 0;
     inputs |= g_gamepad_buttons;
-#ifdef __IPHONEOS__
+#if HOST_APP
     inputs |= Host_TouchButtons();
 #endif
 
@@ -663,7 +681,7 @@ int main(int argc, char** argv) {
       continue;
     }
 
-#ifdef __IPHONEOS__
+#if HOST_APP
     FitFrameInWindow();
 #endif
     DrawPpuFrameWithPerf();

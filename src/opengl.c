@@ -9,6 +9,10 @@
 
 #define CODE(...) #__VA_ARGS__
 
+// Not in gl_core_3_1.h: from OpenGL 3.3 and OpenGL ES 3.0.
+#define GL_TEXTURE_SWIZZLE_R 0x8E42
+#define GL_TEXTURE_SWIZZLE_B 0x8E44
+
 static SDL_Window *g_window;
 static SDL_GLContext g_context;
 static uint8 *g_screen_buffer;
@@ -181,7 +185,7 @@ static bool OpenGLRenderer_Init(SDL_Window *window) {
   return true;
 }
 
-// Ours: the iPad app starts the game again in the same process, and then this renderer too.
+// Ours: the iPad app and the Android app start the game again in the same process, and then this renderer too.
 static void OpenGLRenderer_Destroy() {
   if (g_glsl_shader)
     GlslShader_Destroy(g_glsl_shader);
@@ -217,13 +221,20 @@ uint8 *OpenGLRenderer_WorldPixels() {
 
 static void UploadTexture(GlTextureWithSize *texture, const uint8 *pixels) {
   GLenum type = g_opengl_es ? GL_UNSIGNED_BYTE : GL_UNSIGNED_INT_8_8_8_8_REV;
+  GLenum format = g_opengl_es ? GL_RGBA : GL_BGRA;
   glBindTexture(GL_TEXTURE_2D, texture->gl_texture);
+  if (g_opengl_es) {
+    // Ours: BGRA is no format of OpenGL ES itself, and Android devices refuse it. So the texture
+    // takes the bytes as RGBA, and gives red and blue the other way round.
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_BLUE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
+  }
   if (g_draw_width == texture->width && g_draw_height == texture->height) {
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, g_draw_width, g_draw_height, GL_BGRA, type, pixels);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, g_draw_width, g_draw_height, format, type, pixels);
   } else {
     texture->width = g_draw_width;
     texture->height = g_draw_height;
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, g_draw_width, g_draw_height, 0, GL_BGRA, type, pixels);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, g_draw_width, g_draw_height, 0, format, type, pixels);
   }
 }
 

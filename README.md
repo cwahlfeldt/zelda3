@@ -103,6 +103,10 @@ open "launcher/build/Zelda3 Launcher.app"
 
 To install it, copy `Zelda3 Launcher.app` to your Applications folder. A build with `--adhoc` runs on the Mac that built it and has no iCloud.
 
+### The Android app
+
+It is new, and tested in the emulator only. `tools/android/build.sh` builds it: see [docs/android-build.md](docs/android-build.md).
+
 ### The iPhone, iPad, and Apple TV app
 
 One Xcode project builds all three. A simulator needs no Apple account:

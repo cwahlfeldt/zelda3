@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_top">THE LEGEND OF ZELDA</string>
+    <string name="title">A Link to the Past</string>
+    <string name="rom_ask">The game needs your own copy of the ROM:\nThe Legend of Zelda: A Link to the Past (USA)</string>
+    <string name="rom_choose">Choose ROM…</string>
+    <string name="rom_unreadable">This file cannot be read.</string>
+    <string name="rom_wrong">This is not the US version, so the game cannot use it.</string>
+    <string name="rom_not_copied">There is no room to copy the ROM.</string>
+    <string name="no_picker">This device has no file picker.</string>
+</resources>

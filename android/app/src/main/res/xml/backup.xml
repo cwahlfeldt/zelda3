@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: the saves and the settings, not the ROM and what the game makes from it. -->
+<full-backup-content>
+    <include domain="file" path="saves" />
+    <include domain="file" path="zelda3.user.ini" />
+</full-backup-content>

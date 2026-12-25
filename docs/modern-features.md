@@ -189,7 +189,7 @@ Where the view stays normal:
 
 ## The 3D look
 
-The game can show the world as a small model on a table. It works with every style. On the Mac the first-launch setup turns it on, and the switch is **3D look** in the launcher's Settings. On the iPhone, the iPad and the Apple TV it is off at first, and the switch is **3D Look** in the game's Settings.
+The game can show the world as a small model on a table. It works with every style. On the Mac the first-launch setup turns it on, and the switch is **3D look** in the launcher's Settings. On the iPhone, the iPad and the Apple TV it is off at first, and the switch is **3D Look** in the game's Settings. On Android it is on at first, with the same switch.
 
 - **Tilt.** The world leans back a little, so its far edge is narrower. Black shows beside it.
 - **Shadows.** Link, enemies and other things that move cast a shadow in their own shape. Walls and roofs get a short one.

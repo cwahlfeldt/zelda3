@@ -77,6 +77,14 @@ The game for the iPad, the iPhone and the iPhone Duo, iOS 27 and later. The game
 - Bundle ID `com.tenneytech.zelda3`, signed for team U395FEYK68 with the iCloud entitlement (`ios/Zelda3.entitlements`). To build with your own Apple account, change them first (`docs/ipad-build.md`, "Your own Apple account").
 - Test in the simulator with the iOS Simulator tool. The app's folder: `xcrun simctl get_app_container <device> com.tenneytech.zelda3 data`, then `Documents`. Its path changes at each install. The frame rate check and the limits of the key test are in the doc.
 
+## Android app (`android/`)
+
+Kotlin views over SDL2's activity. Build, install, design and limits: `docs/android-build.md`.
+
+- Build with `tools/android/build.sh`. With `--rom <file>` the APK holds the ROM: only for the player's own phone. Never commit or publish that APK.
+- `android/app/src/main/cpp/host.c` has the `Host_` functions, and `HOST_APP` in `src/main.c` marks the code that the iOS and the Android app share.
+- `assets/settings.json` is made from `SettingsSchema` and `Preset`: `AndroidSettingsTests` fails when it is old, and `UPDATE_ANDROID_SETTINGS=1` writes it anew.
+
 ## Apple TV app (`ios/`, the same target)
 
 The iPad app's target also builds for tvOS 27 (`SUPPORTED_PLATFORMS`, `TARGETED_DEVICE_FAMILY` 3). The game runs on a real Apple TV 4K and in the Apple TV simulator. Details, the device commands (build, install, launch, screenshot), the checks and what is not built: `docs/apple-tv-build.md`.

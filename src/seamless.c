@@ -34,6 +34,7 @@
 #include "tagalong.h"
 #include "variables.h"
 #include "zelda_rtl.h"
+#include "between.h"
 #include "snes/ppu.h"
 
 enum {
@@ -953,6 +954,9 @@ void Seamless_ConfigurePpu(void) {
   int sx = Seam_NearScroll(BG2HOFS_copy2, bg->hScroll);
   int sy = Seam_NearScroll(BG2VOFS_copy2, bg->vScroll);
   int tx0 = (sx - kPpuExtraLeftRight) >> 3, ty0 = (sy - ppu->extraTop) >> 3;
+  // An in-between picture can start up to a tile further up. The view is narrower than the grid.
+  if (Between_IsOn())
+    ty0--;
   int cur = BYTE(overworld_screen_index);
   bool from_stores = !Seam_WindowOk();
   SeamPpuSources sources = { 0 };

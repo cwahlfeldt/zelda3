@@ -12,6 +12,7 @@
 #include "sprite_main.h"
 #include "assets.h"
 #include "modern.h"
+#include "between.h"
 
 static const uint8 kAncilla_Pflags[68] = {
   0,    8,  0xc, 0x10, 0x10,    4, 0x10, 0x18,    8,    8,    8,    0, 0x14, 0, 0x10, 0x28,
@@ -669,13 +670,21 @@ void Bomb_CheckSpriteDamage(int k) {  // 888287
   }
 }
 
+static void Ancilla_Place(int k, int kind) {
+  Between_PlaceObject(kObj_Ancilla + k, kind, (int16)(Ancilla_GetX(k) - BG2HOFS_copy2),
+                      (int16)(Ancilla_GetY(k) - BG2VOFS_copy2), (int8)ancilla_z[k]);
+}
+
 void Ancilla_ExecuteAll() {  // 88832b
   for (int i = 9; i >= 0; i--) {
     cur_object_index = i;
     if (ancilla_type[i]) {
+      int kind = ancilla_type[i];
       ZoomOam_BeforeObject();
-      Ancilla_ExecuteOne(ancilla_type[i], i);
-      ZoomOam_AfterObject(Ancilla_GetX(i) - BG2HOFS_copy2 + 8, Ancilla_GetY(i) - BG2VOFS_copy2 + 8);
+      Ancilla_Place(i, kind);
+      Ancilla_ExecuteOne(kind, i);
+      Ancilla_Place(i, kind);
+      ZoomOam_AfterObject(kObj_Ancilla + i, Ancilla_GetX(i) - BG2HOFS_copy2 + 8, Ancilla_GetY(i) - BG2VOFS_copy2 + 8);
     }
   }
 }

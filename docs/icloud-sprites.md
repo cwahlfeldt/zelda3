@@ -4,7 +4,7 @@ A character sprite (a `.zspr` file) gives Link another look. One switch keeps th
 
 ## For the player
 
-1. On the Mac, open Settings in Zelda3 Launcher, section Character. Choose Add… and a `.zspr` file. Link has that look from the next start of the game.
+1. On the Mac, open Settings in Zelda3, section Character. Choose Add… and a `.zspr` file. Link has that look when the settings close.
 2. Turn on Sync sprites with iCloud. A sprite is about 30 KB.
 3. On the iPad or the Apple TV, open Settings and choose it in Link's Look. The game shows it at once.
 
@@ -18,7 +18,7 @@ A character sprite (a `.zspr` file) gives Link another look. One switch keeps th
 - iCloud's copy is the zone `Sprites` of the private CloudKit database. The zone is the switch: with no zone, no device gives or takes a sprite.
 - The sync is the one of the saves (`GameCloud.sync`): the newer file wins, a replaced one moves to `sprites/replaced`, and a removed file comes back from iCloud. Its records have the saves' type, `SaveFile`, so CloudKit's Production schema needs nothing new for it.
 - On also takes in the sprite that the settings name in another folder.
-- The Mac syncs when the launcher opens a game folder and when it comes to the front. The iPad and the Apple TV sync at start, when the game gets or loses the focus, and when the settings open.
+- The Mac syncs at start, when the game ended, and when the settings open. The iPad and the Apple TV sync at start, when the game gets or loses the focus, and when the settings open.
 - With a sprite file that is not there or that is broken, the game prints a line and Link keeps his own look. Before 2026-12-23 the game stopped.
 - A save holds Link's colors. A save from a device with another sprite gets the colors of this device's sprite when it loads (`Palette_OnStateLoaded` in `src/load_gfx.c`).
 
@@ -29,7 +29,7 @@ A character sprite (a `.zspr` file) gives Link another look. One switch keeps th
 ## Test it
 
 - The logic: `swift test`, suite "Character sprites".
-- The transfer, with the team-signed launcher, a scratch game folder and a zone of the test's own (never `Sprites`): `"launcher/build/Zelda3 Launcher.app/Contents/MacOS/Zelda3Launcher" --cloud-sprites on|off|look <game folder> <zone>`. End with `--cloud-forget <zone>`.
+- The transfer, with the team-signed app, a scratch game folder and a zone of the test's own (never `Sprites`): `launcher/build/Zelda3.app/Contents/MacOS/Zelda3Launcher --cloud-sprites on|off|look <game folder> <zone>`. End with `--cloud-forget <zone>`.
 
 ## Checked (2026-12-23)
 

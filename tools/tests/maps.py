@@ -14,7 +14,7 @@ from common import in_parallel, modern_config, picture, play, weather
 
 STATE = re.compile(r'frame (\d+): module (\d+)\.(\d+) area (\w+) link \d+,\d+ cam (-?\d+),(-?\d+)')
 CANOPY_AND_SKY = (0x00, 0x40, 0x5b)  # layers over the picture that move by themselves
-kSide, kTop = 170, 55                # the zoomed-out view starts so far left of and above the camera
+kTop = 55                            # the zoomed-out view starts so far above the camera
 kHud, kRun = 40, 8                   # lines with hearts and items; pixels in a row that must be equal
 kSame = 0.8                          # what is left differs: people, enemies and moving water
 FLOORS = (3, 5, 2, 3, 7, 3, 2, 3, 2, 8, 6, 3, 4, 8)
@@ -33,9 +33,10 @@ def world_map(config, save, script):
     n = length(script)
     with tempfile.TemporaryDirectory() as tmp:
         out = play(config, save, script, '--cheat', 'E', '--trace', '1', *HEALTH, '--shot', '%d:%s/game.bmp' % (n, tmp), '--dump-map', tmp + '/map')
-        look = [(int(m[2]), int(m[3]), int(m[4], 16), int(m[5]) - kSide, int(m[6]) - kTop) for m in STATE.finditer(out)]
+        look = [(int(m[2]), int(m[3]), int(m[4], 16), int(m[5]), int(m[6]) - kTop) for m in STATE.finditer(out)]
         module, sub, area, x0, y0 = look[-1]
         w, h, game = picture(tmp + '/game.bmp')
+        x0 -= (w - 256) // 2  # and it starts so far left of the camera
         _, _, world = picture(tmp + ('/map-dark.bmp' if area & 0x40 else '/map-light.bmp'))
     # On foot through a wall Link takes the colors of one land to the next, so those walks do not count.
     if (module, sub) != (9, 0) or area in CANOPY_AND_SKY or len({weather(s[2]) for s in look}) > 1 or not (0 <= x0 <= 4096 - w and 0 <= y0 <= 4096 - h):

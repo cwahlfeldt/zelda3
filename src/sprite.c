@@ -14,6 +14,7 @@
 #include "sprite_main.h"
 #include "assets.h"
 #include "seamless.h"
+#include "between.h"
 static const uint16 kOamGetBufferPos_Tab0[6] = {0x171, 0x201, 0x31, 0xc1, 0x141, 0x1d1};
 static const uint16 kOamGetBufferPos_Tab1[48] = {
    0x30,  0x50,  0x80,  0xb0,  0xe0, 0x110, 0x140, 0x170, 0x1d0, 0x1d4, 0x1dc, 0x1e0, 0x1e4, 0x1ec, 0x1f0, 0x1f8,
@@ -1125,6 +1126,11 @@ void Sprite_SpawnSecret(int k) {  // 868264
   }
 }
 
+static void Sprite_Place(int k) {
+  Between_PlaceObject(kObj_Sprite + k, sprite_type[k], (int16)(Sprite_GetX(k) - BG2HOFS_copy2),
+                      (int16)(Sprite_GetY(k) - BG2VOFS_copy2), sprite_z[k]);
+}
+
 void Sprite_Main() {  // 868328
   if (!player_is_indoors) {
     ancilla_floor[0] = 0;
@@ -1160,8 +1166,10 @@ void Sprite_Main() {  // 868328
     cur_object_index = i;
     Seamless_BeforeSprite(i);
     ZoomOam_BeforeObject();
+    Sprite_Place(i);
     Sprite_ExecuteSingle(i);
-    ZoomOam_AfterObject((int16)(Sprite_GetX(i) - BG2HOFS_copy2 + 8), (int16)(Sprite_GetY(i) - BG2VOFS_copy2 + 8));
+    Sprite_Place(i);
+    ZoomOam_AfterObject(kObj_Sprite + i, (int16)(Sprite_GetX(i) - BG2HOFS_copy2 + 8), (int16)(Sprite_GetY(i) - BG2VOFS_copy2 + 8));
     Seamless_AfterSprite(i);
   }
   Garnish_ExecuteLowerSlots();
@@ -3327,9 +3335,11 @@ void Garnish_ExecuteSingle(int k) {  // 89b0b6
     return;
   }
   ZoomOam_BeforeObject();
+  int kind = garnish_type[k];
   Garnish_ExecuteSingleInner(k);
   uint16 x = garnish_x_lo[k] | garnish_x_hi[k] << 8, y = garnish_y_lo[k] | garnish_y_hi[k] << 8;
-  ZoomOam_AfterObject((int16)(x - BG2HOFS_copy2 + 8), (int16)(y - BG2VOFS_copy2 + 8));
+  Between_PlaceObject(kObj_Garnish + k, kind, (int16)(x - BG2HOFS_copy2), (int16)(y - BG2VOFS_copy2), 0);
+  ZoomOam_AfterObject(kObj_Garnish + k, (int16)(x - BG2HOFS_copy2 + 8), (int16)(y - BG2VOFS_copy2 + 8));
 }
 
 static void Garnish_ExecuteSingleInner(int k) {

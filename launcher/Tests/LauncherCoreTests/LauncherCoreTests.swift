@@ -232,8 +232,8 @@ struct KeyNameTests {
 struct GameInstallTests {
     @Test func findsTheRepoAboveTheApp() throws {
         let app = URL(filePath: #filePath).deletingLastPathComponent()
-            .appending(path: "../../build/Zelda3 Launcher.app/Contents/MacOS/Zelda3Launcher")
-        let install = try #require(GameInstall.locate(from: app, remembered: nil))
+            .appending(path: "../../build/Zelda3.app/Contents/MacOS/Zelda3Launcher")
+        let install = try #require(GameInstall.sourceFolder(above: app))
         #expect(FileManager.default.fileExists(atPath: install.templateIni.path(percentEncoded: false)))
         #expect(install.relativePath(for: install.folder.appending(path: "saves/a.sav")) == "saves/a.sav")
     }

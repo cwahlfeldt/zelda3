@@ -8,7 +8,6 @@ struct SettingsPane: View {
     let section: IniSection
     @Environment(SettingsStore.self) private var store
     @Environment(AppModel.self) private var model
-    @Environment(\.appearsActive) private var appearsActive
 
     var body: some View {
         Form {
@@ -34,8 +33,8 @@ struct SettingsPane: View {
         }
         .formStyle(.grouped)
         .navigationTitle(section.title)
-        .task(id: appearsActive) {
-            if section == .gamepadMap, appearsActive { await model.keyCapture.readPads() }
+        .task {
+            if section == .gamepadMap { await model.keyCapture.readPads() }
         }
     }
 }

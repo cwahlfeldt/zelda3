@@ -29,15 +29,19 @@ enum {
   kPpuSideArtLine = 32,
   kPpuSideArtRows = 144,
   kPpuSideArtCols = 96,
-  // Seamless overworld: the tile grid covers the widest and highest screen, plus one tile.
+  // Seamless overworld: the tile grid covers the widest and highest screen, plus one tile, and
+  // one row above it for an in-between picture.
   kPpuSeamCols = kPpuXPixels / 8 + 2,
-  kPpuSeamRows = (224 + kPpuExtraTopMax * 2) / 8 + 2,
+  kPpuSeamRows = (224 + kPpuExtraTopMax * 2) / 8 + 3,
   kPpuSeamSources = 16,
   // A grid tile with this source draws from the layer's own tilemap.
   kPpuSeamNative = 0xff,
   kPpuActors = 4,
   // Ppu.seamObjPixelSrc of an actor's pixel.
   kPpuActorSrc = 0xff,
+  // The tag of a sprite pixel in an in-between picture: it belongs half a pixel further left, or
+  // up, than its place in the picture (Ppu.worldOnly).
+  kPpuHalfX = 0x40, kPpuHalfY = 0x20,
 };
 
 // An actor: a picture that draws among the sprites, with its own pixels and colors (the
@@ -121,6 +125,14 @@ struct Ppu {
   // top byte of the pixels in both pictures is the priority (upper 4 bits) and the layer (lower 4
   // bits) of PpuPixelPrioBufs, or 0 outside the SNES layers. 0 is off. Not part of save states.
   size_t worldOffset;
+  // An in-between picture (src/between.c, set by the game for each one): only the world picture
+  // draws, straight to the buffer, with worldOffset on for the tags. A sprite moves in half
+  // pixels there, so the tag of its pixels holds that half in place of the priority: objHalf of
+  // the OAM entry or actorHalf of the actor, kPpuHalfX and kPpuHalfY. objHalfPixel keeps it for
+  // each sprite pixel of the line. Not part of save states.
+  bool worldOnly;
+  uint8_t objHalf[128], actorHalf[4];
+  uint8_t objHalfPixel[kPpuXPixels];
   // Zoom out (set by the game each frame): the iris over the whole frame. While irisOn, window
   // 1 is an ellipse around (irisX, irisY) of the SNES screen, irisRadiusY lines high above and
   // below it and irisRadiusX pixels wide to each side. It is on every line of the frame and
@@ -289,6 +301,8 @@ void PpuBeginDrawing(Ppu *ppu, uint8_t *buffer, size_t pitch, uint32_t render_fl
 
 // Returns the current render scale, 1x = 256px, 2x=512px, 4x=1024px
 int PpuGetCurrentRenderScale(Ppu *ppu, uint32_t render_flags);
+// The screen position of OAM entry |i|, as the sprites draw. False when the entry is hidden.
+bool PpuGetObjPosition(Ppu *ppu, int i, int *x, int *y);
 
 void PpuSetMode7PerspectiveCorrection(Ppu *ppu, int low, int high);
 void PpuSetExtraSideSpace(Ppu *ppu, int left, int right, int top, int bottom);

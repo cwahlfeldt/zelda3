@@ -4,6 +4,7 @@
 #include "snes/snes_regs.h"
 #include "player.h"
 #include "misc.h"
+#include "between.h"
 
 static const int8 kPlayerOam_StairsOffsY[] = {
   0, -2, -3, 0, -2, -3, 0, 0, 0, 0, 0, 0, 0, -2, -3, 0,
@@ -1123,6 +1124,10 @@ continue_after_set:
   }
 
   LinkOam_FixWideX();
+  Between_PlaceObject(kObj_Link, 0, (int16)(link_x_coord - BG2HOFS_copy2), (int16)(link_y_coord - BG2VOFS_copy2),
+                      link_z_coord == 0xffff ? 0 : (int16)link_z_coord);
+  for (int i = 0; i < 12; i++)
+    Between_SetOwner((sort_sprites_offset_into_oam_buffer >> 2) + i, kObj_Link);
 
   uint16 t;
   bool hide_shadow = true;

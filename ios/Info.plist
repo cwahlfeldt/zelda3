@@ -6,6 +6,9 @@
 	<!-- With LSSupportsOpeningDocumentsInPlace, this shows the game's folder in the Files app. -->
 	<key>UIFileSharingEnabled</key>
 	<true/>
+	<!-- An iPhone shows more than 60 pictures a second only in an app with this (FrameRate). -->
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
 	<!-- The app's folder in iCloud Drive shows in the Files app as "Zelda3". The saves sync there. -->
 	<key>NSUbiquitousContainers</key>
 	<dict>

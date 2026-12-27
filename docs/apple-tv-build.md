@@ -91,21 +91,21 @@ The Mac app and the iPad app give the player's `zelda3_assets.dat` to iCloud. Th
 
 - **Where.** The player's private CloudKit database of the container `iCloud.com.tenneytech.zelda3`: one record with the name `zelda3_assets.dat` and the type `GameFile`. It has the file (`file`, an asset) and the file's SHA-256 (`sha256`). iCloud Drive is not used, because a tvOS app cannot read it (Apple's Technical Q&A QA1935).
 - **The code.** `GameCloud` in `launcher/Sources/LauncherCore/GameCloud.swift`. `put` gives a file when iCloud's hash differs. `get` writes the file when the hash differs from the file that is there. `share` is `put` for moments that repeat: it asks iCloud only for a file with a new date.
-- **The Mac launcher** gives the file when it opens a game folder and at Play (`GameRunner.shareGameData`). The output log has a line when the file went.
+- **The Mac app** gives the file before the game starts and when it ended (`SaveKeeper.sync`). At the first start the game makes the file after the first sync, so the file goes at the end. The app prints a line when the file went.
 - **The iPad and iPhone app** with the ROM in its folder gives the file at each save sync (`syncGameData` in `Host.swift`): at start, and when the game loses or gets the focus. At the first start the game makes the file after the first sync, so the file goes at the next one. With no ROM, the app gets the file as the Apple TV does (since 2026-12-24), and it never gives one.
 - **The Apple TV app** with no game data shows the data screen. It asks iCloud each 5 seconds, and it tells what is missing: no iCloud account on the Apple TV, or no game data in iCloud yet. When the file is there, the game starts. With game data in its folder, the app starts the game at once and asks iCloud one time for a file that differs. The game reads such a file at its next start.
 - **A build with no CloudKit.** CloudKit ends a program that has no CloudKit entitlement. `GameCloud` checks the entitlement on the Mac, so an ad-hoc build and `swift test` do nothing with iCloud (`Outcome.noAccount`).
 
 The builds from Xcode for our own devices use CloudKit's Development environment. A build for other people (TestFlight, ad hoc, Developer ID) uses the Production environment. Before such a build can give a file, the record types `GameFile` and `SaveFile` (the saves) must be in the Production schema: CloudKit Console, the container, Deploy Schema Changes. The two environments do not share data.
 
-Test it on the Mac with no click. The launcher must be the team-signed build:
+Test it on the Mac with no click. The app must be the team-signed build:
 
 ```bash
-"launcher/build/Zelda3 Launcher.app/Contents/MacOS/Zelda3Launcher" --cloud-game-data put <file>
+launcher/build/Zelda3.app/Contents/MacOS/Zelda3Launcher --cloud-game-data put <file>
 ```
 
 ```bash
-"launcher/build/Zelda3 Launcher.app/Contents/MacOS/Zelda3Launcher" --cloud-game-data get <file>
+launcher/build/Zelda3.app/Contents/MacOS/Zelda3Launcher --cloud-game-data get <file>
 ```
 
 Each prints `copied`, `same`, `missing` or `noAccount`. Use `get` only with a file in a scratch folder. A `put` of another file than the real game data must be followed by a `put` of the real one.

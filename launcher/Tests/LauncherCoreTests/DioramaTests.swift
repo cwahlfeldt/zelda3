@@ -41,6 +41,22 @@ struct DioramaTests {
         #expect(store.currentPreset == .modern)
     }
 
+    @Test func theFrameRateIsItsOwnSwitch() throws {
+        let store = try makeStore()
+        defer { try? FileManager.default.removeItem(at: store.install.folder) }
+        store.applyFirstLaunch()
+        #expect(!store.smooth)
+        store.smooth = true
+        #expect(store.smooth && store.diorama)
+        #expect(store.value(SettingsSchema.setting(.graphics, "FrameRate")) == "120")
+        #expect(store.currentPreset == .modern)
+        store.apply(.classic)
+        store.diorama = false
+        #expect(store.smooth)
+        store.smooth = false
+        #expect(store.value(SettingsSchema.setting(.graphics, "FrameRate")) == "60")
+    }
+
     @Test func theFirstSetupTurnsItOn() throws {
         let store = try makeStore()
         defer { try? FileManager.default.removeItem(at: store.install.folder) }

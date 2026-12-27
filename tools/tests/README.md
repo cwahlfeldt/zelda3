@@ -13,7 +13,7 @@ tools/tests/run.sh
 ```
 
 It builds the game and the runner, makes a scratch game folder in `build/tests`, and runs each check.
-All of them take about a minute and a half on an Apple silicon Mac.
+All of them take about two minutes on an Apple silicon Mac.
 
 You can also run one check. Give it the scratch game folder, for example
 `tools/tests/landing.py build/tests`. A second argument names another runner, so you can compare two
@@ -29,6 +29,8 @@ builds.
 | `lockon.py` | The lock-on, in 152 random fights with both targeting types. A lock takes the nearest enemy in front of Link and in reach, never a shot or a person, never goes to another enemy by itself, and ends when it must. Link faces the enemy. | 9 s |
 | `horse.py` | The horse, in 132 random rides from 11 saves. She needs the Master Sword, comes when Link calls, and stands only on open ground. Link gets on only with A in front of her. Speeds, breath and leaps keep their limits, and she never goes indoors. | 11 s |
 | `maps.py` | The detailed maps. At 28 places the world map equals the game's own picture. The game stands still while a map is open, whatever the player presses there. Every floor of the 14 dungeons shows its rooms, and each of the 277 secrets has its place. | 20 s |
+| `between.py` | The in-between pictures of 120 pictures a second. 66 random walks from 11 saves: the game's RAM and frames are the same with them and without. In 552 of them everything is halfway between the frames around it, and Link moves by his own steps. | 20 s |
+| `first_start.py` | A first start, when the game makes `zelda3_assets.dat` and then plays: the data, the pictures and the RAM are the same as at a later start. | 5 s |
 
 The launcher has its own unit tests. They need no ROM: `cd launcher && swift test`.
 

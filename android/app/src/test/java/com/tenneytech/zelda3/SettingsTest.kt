@@ -67,6 +67,19 @@ class SettingsTest {
         assertEquals("", ini.value("Graphics", "Shader"))
     }
 
+    @Test fun theFrameRateIsItsOwnSetting() {
+        settings().writeFirst()
+        assertFalse(settings().smooth)
+        settings().smooth = true
+        assertTrue(settings().smooth)
+        assertEquals("120", IniDocument(userFile.readText()).value("Graphics", "FrameRate"))
+        settings().apply(schema.styles.last())
+        settings().diorama = false
+        assertTrue(settings().smooth)
+        settings().smooth = false
+        assertEquals("60", IniDocument(userFile.readText()).value("Graphics", "FrameRate"))
+    }
+
     @Test fun aStyleKeepsAnotherZoom() {
         val zoom = schema.setting("Features.ZoomOut")
         settings()[zoom] = "200"

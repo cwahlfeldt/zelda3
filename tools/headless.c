@@ -14,7 +14,8 @@
 //                   [--bird-points FRAME:BITS] [--horse N] [--horse-call FRAME] [--earned]
 //                   [--dump-secrets] [--sidecar] [--dump-map PREFIX] [--dump-dungeon N:PREFIX]
 //                   [--watch ADDR]... [--realtime] [--zoom-key FRAME:DIR]... [--vibration]
-//                   [--host-settings] [--sram] [--spawn FRAME:TYPE:COUNT]
+//                   [--host-settings] [--sram] [--spawn FRAME:TYPE:COUNT] [--view-side N]
+//                   [--between FRAME:file.bmp]... [--between-all]
 //
 // Script: comma-separated "count:buttons" steps. Buttons are joined with '+':
 // B Y SELECT START UP DOWN LEFT RIGHT A X L R. An empty list means no buttons.
@@ -46,6 +47,13 @@
 // are: the start menu has its Settings entry, and "settings FRAME" prints when the player
 // chooses it.
 //
+// --view-side gives the zoomed view the shape of a screen with N pixels a side, as on a phone
+// that is wider than the normal screen can be: 114 is 19.5:9, 120 is 20:9.
+//
+// --between saves the in-between picture (key FrameRate = 120) that leads to FRAME, at twice the
+// size of a shot, so that half a pixel shows. A frame with none gives no file. --between-all
+// makes them for every frame and prints how many there were.
+//
 // --poke writes a RAM byte at FRAME, before the frame runs. ADDR and VALUE are hex, for
 // example 2:F353:2 gives Link the mirror and 2:202:14 puts it on Y. With --verify it writes the
 // ROM side's RAM too, so the RAM compare stays in step.
@@ -59,6 +67,7 @@
 #include "secrets.h"
 #include "modern_slot.h"
 #include "messaging.h"
+#include "between.h"
 #include "snes/snes.h"
 
 extern Snes *g_snes;  // the ROM side of --verify (zelda_cpu_infra.c)
@@ -219,6 +228,35 @@ static void PrintSprites(int frame) {
   printf("\n");
 }
 
+// The in-between picture as the shader puts it on the screen (Between() in
+// shaders/diorama-view.glsl), at 2 pixels for each pixel of the game.
+static void WriteBetween(const char *path, const uint32 *frame, const uint32 *world, int w, int h, const float shift[2]) {
+  uint32 *out = malloc(w * h * 4 * sizeof(uint32));
+  int ground_x = shift[0] * 2, ground_y = shift[1] * 2;
+  for (int y = 0; y < h * 2; y++) {
+    for (int x = 0; x < w * 2; x++) {
+      const uint32 *f = &frame[(y >> 1) * w + (x >> 1)], *own = NULL, *ground = NULL;
+      for (int i = 0; i < 4; i++) {
+        // The game pixel here, and those that half a pixel can bring here.
+        int px = IntMin((x >> 1) + (i & 1), w - 1), py = IntMin((y >> 1) + (i >> 1), h - 1);
+        const uint32 *p = &world[py * w + px];
+        int tag = *p >> 24;
+        bool sprite = (tag & 0xd) == 4;
+        int half_x = sprite ? (tag & kPpuHalfX) != 0 : ground_x, half_y = sprite ? (tag & kPpuHalfY) != 0 : ground_y;
+        if (px == IntMin((x + half_x) >> 1, w - 1) && py == IntMin((y + half_y) >> 1, h - 1))
+          *(sprite ? &own : &ground) = p;
+      }
+      if ((*f >> 24 & 0xf) == 2 || ((*f ^ world[(y >> 1) * w + (x >> 1)]) & 0xffffff))
+        own = f;
+      if (!own && !ground)  // a sprite hides the ground here: go on with the sprite
+        ground = &world[IntMin((y + ground_y) >> 1, h - 1) * w + IntMin((x + ground_x) >> 1, w - 1)];
+      out[y * w * 2 + x] = *(own ? own : ground) & 0xffffff;
+    }
+  }
+  WriteBmp(path, (uint8 *)out, w * 2 * 4, w * 2, h * 2);
+  free(out);
+}
+
 int main(int argc, char **argv) {
   const char *dir = ".", *config = NULL, *script = "", *cheats = "";
   int ref = -1, load = -1, frames = 0, nshots = 0, trace = 0, sprites = 0, check_frames = 0, bad_frames = 0, bad_tiles = 0, checked = 0;
@@ -235,9 +273,12 @@ int main(int argc, char **argv) {
   int follower_frame = 0, follower_type = 0;
   int poke_frame[64], poke_addr[64], poke_value[64], npokes = 0;
   int bird_frame = -1, bird_bits = 0;
-  int watch_addr[8], nwatch = 0;
+  int watch_addr[8], nwatch = 0, view_side = 0;
   int zoom_frame[16], zoom_dir[16], nzooms = 0;
   const char *shot_path[64];
+  int between_frame[64], nbetween = 0, between_count = 0, between_worlds = 0;
+  const char *between_path[64];
+  bool between_all = false;
   char cheat_at[8];
 
   for (int i = 1; i < argc; i++) {
@@ -252,6 +293,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(a, "--trace") && v) trace = atoi(v), i++;
     else if (!strcmp(a, "--sprites") && v) sprites = atoi(v), i++;
     else if (!strcmp(a, "--horse") && v) horse = atoi(v), i++;
+    else if (!strcmp(a, "--view-side") && v) view_side = atoi(v), i++;
     else if (!strcmp(a, "--horse-call") && v) horse_call = atoi(v), i++;
     else if (!strcmp(a, "--check-tiles")) check_tiles = true;
     else if (!strcmp(a, "--verify")) verify = true;
@@ -298,6 +340,12 @@ int main(int argc, char **argv) {
       ram_frame = atoi(v), ram_path = strchr(v, ':') + 1;
       i++;
     }
+    else if (!strcmp(a, "--between-all")) between_all = true;
+    else if (!strcmp(a, "--between") && v && strchr(v, ':') && nbetween < 64) {
+      between_frame[nbetween] = atoi(v);
+      between_path[nbetween++] = strchr(v, ':') + 1;
+      i++;
+    }
     else if (!strcmp(a, "--shot") && v && nshots < 64) {
       shot_frame[nshots] = atoi(v);
       const char *c = strchr(v, ':');
@@ -330,7 +378,7 @@ int main(int argc, char **argv) {
   g_zenv.ppu->extraLeftRight = UintMin(g_config.extended_aspect_ratio, 96);
   g_snes_width = (g_config.extended_aspect_ratio * 2 + 256);
   g_snes_height = (g_config.extend_y ? 240 : 224);
-  Zoom_Setup(g_zenv.ppu->extraLeftRight, g_snes_height, g_config.zoom_out);
+  Zoom_Setup(g_zenv.ppu->extraLeftRight, IntMax(view_side, g_zenv.ppu->extraLeftRight), g_snes_height, g_config.zoom_out);
   CompanionApi_Init(g_config.companion_api);
   Vibration_Setup(g_config.controller_vibration);
   g_wanted_zelda_features = g_config.features0;
@@ -354,6 +402,12 @@ int main(int argc, char **argv) {
   int zoom_w, zoom_h;
   Zoom_LargestFrame(&zoom_w, &zoom_h);
   uint8 *buf = malloc(IntMax(g_snes_width * 4, zoom_w) * 4 * IntMax(g_snes_height * 4, zoom_h) * 4);
+  // With the in-between pictures: the frame, the world, and both again for the picture.
+  size_t plane = zoom_w * 4 * zoom_h;
+  bool between = between_all || nbetween != 0;
+  if (between)
+    buf = realloc(buf, IntMax(g_snes_width * 4, zoom_w) * 4 * IntMax(g_snes_height * 4, zoom_h) * 4 + plane * 3);
+  Between_SetOn(between);
   int step = 0, step_left = nsteps ? steps[0].count : 0;
   for (int frame = 1; frame <= frames; frame++) {
     uint16 input = 0;
@@ -423,8 +477,22 @@ int main(int argc, char **argv) {
       w = g_snes_width * kDetailedMap_Scale, h = g_snes_height * kDetailedMap_Scale, pitch = w * 4;
       DetailedMap_Draw(buf, pitch, w, h);
     } else {
+      bool world = between && FrameShowsWorld(scale);
+      g_zenv.ppu->worldOffset = world ? plane : 0;
       ZeldaDrawPpuFrame(buf, pitch, g_ppu_render_flags);
       ModernOverlay_Draw(buf, pitch, fw, fh, scale);
+      if (between) {
+        float shift[2];
+        Between_Record(fw, fh, world);
+        bool drew = Between_Draw(buf, buf + plane, buf + plane * 2, buf + plane * 3, pitch, shift);
+        between_worlds += world, between_count += drew;
+        for (int i = 0; i < nbetween; i++) {
+          if (between_frame[i] == frame && drew) {
+            WriteBetween(between_path[i], (uint32 *)(buf + plane * 2), (uint32 *)(buf + plane * 3), w, h, shift);
+            printf("frame %d: saved in-between %s\n", frame, between_path[i]);
+          }
+        }
+      }
     }
     if (trace && frame % trace == 0)
       PrintState(frame);
@@ -470,6 +538,8 @@ int main(int argc, char **argv) {
       }
     }
   }
+  if (between)
+    printf("in-between: %d pictures for %d frames of the world, %d frames\n", between_count, between_worlds, frames);
   if (check_tiles)
     printf("tile check: %d frames, %d tiles checked, %d frames with wrong tiles, %d wrong tiles\n",
            check_frames, checked, bad_frames, bad_tiles);

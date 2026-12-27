@@ -6,8 +6,8 @@ private let repo = URL(filePath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()
 
-/// The setup of an app with no launcher screens (the iPad app).
-@Suite("Setup without the launcher")
+/// The first start of the apps.
+@Suite("First setup")
 struct FirstSetupTests {
     /// A new game folder that holds only the shipped `zelda3.ini`.
     private func makeFolder() throws -> GameInstall {
@@ -31,6 +31,12 @@ struct FirstSetupTests {
         #expect(try install.install(rom: install.folder.appending(path: "missing.sfc")) == .unreadable)
         #expect(!exists(install.folder.appending(path: "zelda3.sfc")))
         #expect(!exists(install.userIni))
+        #expect(!install.canPlay)
+        // A file with the ROM's name is no ROM, and the game's own data is enough.
+        try Data("hello".utf8).write(to: install.folder.appending(path: "zelda3.sfc"))
+        #expect(!install.canPlay)
+        try Data("data".utf8).write(to: install.assets)
+        #expect(install.canPlay)
     }
 
     @Test func writesTheFirstSettingsOnce() throws {
@@ -52,6 +58,47 @@ struct FirstSetupTests {
         try "[General]\r\nAutosave = 0\r\n".write(to: install.userIni, atomically: true, encoding: .utf8)
         try install.writeFirstSettings()
         #expect(try String(contentsOf: install.userIni, encoding: .utf8) == "[General]\r\nAutosave = 0\r\n")
+    }
+
+    /// The Mac: 120 frames a second go on by themselves once, where the screen can show them.
+    @MainActor @Test func theFirstStartOnTheMacTurnsOn120OnlyOnce() throws {
+        func rate(_ install: GameInstall) -> String? {
+            (try? String(contentsOf: install.userIni, encoding: .utf8)).flatMap { IniDocument(text: $0).value(section: "Graphics", key: "FrameRate") }
+        }
+        let shaders = repo.appending(path: "shaders")
+        let install = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: install.folder) }
+        try FileManager.default.copyItem(at: shaders, to: install.folder.appending(path: "shaders"))
+        SettingsStore(install: install).prepareForGame(screenRate: 120)
+        let first = SettingsStore(install: install)
+        #expect(rate(install) == "120")
+        #expect(first.currentPreset == .modern)
+        #expect(first.diorama)
+        #expect(first.value(SettingsSchema.setting(.graphics, "Fullscreen")) == "1")
+
+        // The player turns it off: it stays off.
+        first.smooth = false
+        let chosen = try String(contentsOf: install.userIni, encoding: .utf8)
+        SettingsStore(install: install).prepareForGame(screenRate: 120)
+        #expect(try String(contentsOf: install.userIni, encoding: .utf8) == chosen)
+        #expect(!SettingsStore(install: install).smooth)
+
+        // Settings from before the frame rate: only that key is new, and only on a fast screen.
+        let old = "[Graphics]\r\nWindowScale = 2\r\n"
+        try old.write(to: install.userIni, atomically: true, encoding: .utf8)
+        SettingsStore(install: install).prepareForGame(screenRate: 60)
+        #expect(try String(contentsOf: install.userIni, encoding: .utf8) == old)
+        SettingsStore(install: install).prepareForGame(screenRate: 120)
+        #expect(rate(install) == "120")
+        #expect(try String(contentsOf: install.userIni, encoding: .utf8).contains("WindowScale = 2"))
+
+        // A new folder on a 60 Hz screen.
+        let slow = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: slow.folder) }
+        try FileManager.default.copyItem(at: shaders, to: slow.folder.appending(path: "shaders"))
+        SettingsStore(install: slow).prepareForGame(screenRate: 60)
+        #expect(!SettingsStore(install: slow).smooth)
+        #expect(SettingsStore(install: slow).diorama)
     }
 
     /// The Apple TV: tvOS empties the game's folder.
@@ -93,5 +140,6 @@ struct FirstSetupTests {
         #expect(try install.install(rom: repo.appending(path: "zelda3.sfc")) == .valid)
         #expect(RomCheck.check(install.folder.appending(path: "zelda3.sfc")) == .valid)
         #expect(exists(install.userIni))
+        #expect(install.canPlay)
     }
 }

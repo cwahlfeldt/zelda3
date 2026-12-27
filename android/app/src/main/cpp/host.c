@@ -61,6 +61,10 @@ bool Host_Settings(void) {
   return CallActivity("showSettings", "(Z)Z", true);
 }
 
+bool Host_AskFor120(bool on) {
+  return CallActivity("askFor120", "(Z)Z", on);
+}
+
 int Host_TouchButtons(void) {
   return atomic_exchange(&g_pressed, 0) | atomic_load(&g_held);
 }

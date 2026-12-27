@@ -3,7 +3,7 @@
 This fork adds optional "modern" features to zelda3. Every feature is off by default.
 With all of them off, the game plays exactly like the original.
 
-The launcher's Settings sheet has three styles:
+The settings have three styles:
 
 - **Modern** (the default, set by the first-launch setup, which also turns on full screen): every feature on (the horse too), plus the game's own options (L and R item switching, the bug fixes and the rest). It leaves out "Show all secrets on the map" (a spoiler), "Cycle only the first 4 items" (a limit) and the companion API (a local web server). Zoom out is 150%.
 - **Classic widescreen**: 16:9 with the widescreen camera, the wide title screen, the sharp world map, the detailed maps, no sprite flicker and autosave. Nothing else changes.
@@ -52,7 +52,7 @@ Dungeons and other screens keep the original camera.
 
 ## Modern start menu
 
-Key: `ModernMenu = 1`. In the launcher: Advanced… → Modern → Modern menus. The same switch turns on the modern file select (below).
+Key: `ModernMenu = 1`. In the settings: Advanced… → Modern → Modern menus. The same switch turns on the modern file select (below).
 
 Start opens a new item menu in place of the game's menu. It has the look of the detailed maps: it fills the whole screen at 4 times the SNES resolution, with sharp text. It is there on the frame of the press: nothing slides in, and the HUD does not move.
 
@@ -100,7 +100,7 @@ The HUD keeps its place in dungeons too, also where the sides of the room are bl
 
 ## Minimal HUD
 
-Key: `MinimalHud = 1`. In the launcher: Settings → Advanced… → Modern, "Minimal HUD". Needs the optimized renderer (`NewRenderer = 1`).
+Key: `MinimalHud = 1`. In the settings: Advanced… → Modern, "Minimal HUD". Needs the optimized renderer (`NewRenderer = 1`).
 
 The HUD slides up out of view when nothing on it changes for 3 seconds. It slides back down:
 
@@ -135,7 +135,7 @@ Before one of these edges, Link waits a moment while the camera moves back. Then
 
 ## Zoom out
 
-Key: `ZoomOut = 150` (a percent from 100, off, to 200). Needs `SeamlessOverworld = 1`. In the launcher: Settings → Zoom out.
+Key: `ZoomOut = 150` (a percent from 100, off, to 200). Needs `SeamlessOverworld = 1`. In the Mac app: Settings → Zoom out.
 
 The screen shows more of the world, with smaller pixels: outdoors, and inside houses, caves and dungeons. The window stays the same size, so the game still fills it. For example:
 
@@ -150,9 +150,9 @@ Change the zoom while you play, as in a web browser:
 - The view glides to the new size in about a quarter of a second, like the zoom of the detailed map. At the edge of the world it grows away from the edge, so it never shows past it.
 - The keys work with `ZoomOut = 100` too, as long as `SeamlessOverworld = 1`. The game does not save the change: the next start uses `ZoomOut` again.
 - While a detailed map is open, ⌘= and ⌘- zoom the map, as R and L do.
-- On Windows and Linux the keys use Ctrl. Change them in the launcher: Settings → Advanced… → Keyboard → Zoom (KeyMap keys `ViewZoomIn`, `ViewZoomOut`, `ViewZoomReset`).
+- On Windows and Linux the keys use Ctrl. Change them in the Mac app: Settings → Advanced… → Keyboard → Zoom (KeyMap keys `ViewZoomIn`, `ViewZoomOut`, `ViewZoomReset`).
 
-Zoom with the joypad: `SelectZoom = 1` (needs `SeamlessOverworld = 1`). In the launcher: Advanced… → Modern → Zoom with Select + L or R.
+Zoom with the joypad: `SelectZoom = 1` (needs `SeamlessOverworld = 1`). In the Mac app: Advanced… → Modern → Zoom with Select + L or R.
 
 - Hold Select, then press L to zoom out or R to zoom in. Each press is one step, as ⌘- and ⌘= are.
 - On a detailed map, Select + L and Select + R zoom the map.
@@ -189,18 +189,29 @@ Where the view stays normal:
 
 ## The 3D look
 
-The game can show the world as a small model on a table. It works with every style. On the Mac the first-launch setup turns it on, and the switch is **3D look** in the launcher's Settings. On the iPhone, the iPad and the Apple TV it is off at first, and the switch is **3D Look** in the game's Settings. On Android it is on at first, with the same switch.
+The game can show the world as a small model on a table. It works with every style. On the Mac it is on from the first start, and the switch is **3D look** in the app's Settings (Cmd+comma). On the iPhone, the iPad and the Apple TV it is off at first, and the switch is **3D Look** in the game's Settings. On Android it is on at first, with the same switch.
 
-- **Tilt.** The world leans back a little, so its far edge is narrower. Black shows beside it.
+- **Tilt.** The world leans back a little, so its far edge is narrower. That edge fills the picture from side to side, and the near edge loses about 3% at each side.
 - **Shadows.** Link, enemies and other things that move cast a shadow in their own shape. Walls and roofs get a short one.
 - **Soft edges.** The top and the bottom of the picture are out of focus. The middle stays sharp.
 - **Flat on top.** The hearts, the text, the menus, the maps and the title screen stay flat and sharp.
 
 It is a shader, `shaders/diorama.glslp`, and it needs `OutputMethod = OpenGL` and `NewRenderer = 1`. The strength of each part is a number at the top of `shaders/diorama-light.glsl` and `shaders/diorama-view.glsl`; 0 turns a part off. On iOS and tvOS the same setting draws with OpenGL ES.
 
+## 120 frames a second
+
+On a screen of 120 Hz or more, everything can move in twice as many steps: the ground, Link, enemies and shots. The switch is **120 frames a second**, below the 3D look: in the app's Settings on the Mac, and in the game's Settings on Android, the iPhone and the iPad. The Mac app turns it on once, at its first start on such a screen. Elsewhere it is off at first. It works with every style.
+
+- **The game keeps its speed.** It still runs 60 steps a second, so nothing is easier or harder. Between every two frames the screen shows one more picture, with everything halfway.
+- **What stays at 60.** The pictures of an animation, such as the poses of Link's walk, still change 60 times a second. So do the menus, the maps and the text.
+- **When there is no time for both,** the picture in between is left out, never a step of the game. A phone that saves power can hold its screen at 60 Hz: then the game shows 60.
+- **More power.** The game draws nearly twice as much while something moves.
+
+The key is `FrameRate = 120` in `[Graphics]`. The game then draws with OpenGL, also with `OutputMethod = SDL`, and needs `NewRenderer = 1`. It works with the 3D look and with no shader. With another shader, or with `SDL-Software`, the game stays at 60.
+
 ## Wide title screen
 
-Key: `WideTitleScreen = 1`. In the launcher: Settings → Advanced… → Modern, "Wide title screen". On the iPad: the gear, Modern, "Wide title screen". Needs an `ExtendedAspectRatio` wider than 4:3 and `NewRenderer = 1`.
+Key: `WideTitleScreen = 1`. In the Mac app: Settings → Advanced… → Modern, "Wide title screen". On the iPad: the gear, Modern, "Wide title screen". Needs an `ExtendedAspectRatio` wider than 4:3 and `NewRenderer = 1`.
 
 On a wide screen the original title screen has black sides: its picture is as wide as the SNES screen. With this key the picture goes on to both edges of the screen.
 
@@ -216,7 +227,7 @@ It works the same on the Mac, the iPad and the Apple TV. The Modern and the Clas
 
 ## Secret detector gem
 
-Key: `SecretDetector = 1`. In the launcher: Settings → Advanced… → Modern, "Secret detector gem".
+Key: `SecretDetector = 1`. In the Mac app: Settings → Advanced… → Modern, "Secret detector gem".
 
 Once Link has the Master Sword, a small gem shows left of the magic meter. A message says so, right after the Master Sword's own message. In a save that already has the sword, the message shows once, the first time you play it. The gem helps you find the secrets you have not found yet:
 
@@ -237,7 +248,7 @@ The game remembers holes and portals that you uncover in `saves/modern-slot1.dat
 
 ## Detailed maps
 
-Key: `DetailedMap = 1`. In the launcher: Settings → Advanced… → Modern, "Detailed maps".
+Key: `DetailedMap = 1`. In the Mac app: Settings → Advanced… → Modern, "Detailed maps".
 
 Press X outdoors to open the world map. When X holds an item, Select opens it, as with the old map. It replaces the game's mode 7 world map. In a dungeon, X opens the detailed dungeon map in place of the game's dungeon map (see "The dungeon map" below).
 
@@ -281,7 +292,7 @@ The checklist (Start):
 
 ### Fast travel
 
-Key: `FastTravel = 1`, with `DetailedMap = 1`. In the launcher: Settings → Advanced… → Modern, "Fast travel from the map".
+Key: `FastTravel = 1`, with `DetailedMap = 1`. In the Mac app: Settings → Advanced… → Modern, "Fast travel from the map".
 
 Once the flute calls the bird, the Light World map shows the bird's eight drop points as blue numbered discs, as on the bird's own map: Death Mountain, the Potion Shop, Kakariko Village, Link's House, the Eastern Palace, the Desert, the Great Swamp and Lake Hylia. Zoomed in, each shows its name.
 
@@ -293,7 +304,7 @@ The cross moves on toward the edge where the view stops at the edge of the world
 
 ### The bird in the Dark World
 
-Key: `DarkWorldBird = 1`. In the launcher: Settings → Advanced… → Modern, "The bird in the Dark World". It works with or without fast travel.
+Key: `DarkWorldBird = 1`. In the Mac app: Settings → Advanced… → Modern, "The bird in the Dark World". It works with or without fast travel.
 
 In the original game the flute only plays its tune in the Dark World, and no bird comes. With this key the bird comes there too.
 
@@ -325,7 +336,7 @@ The fog, the trail, the pins with their notes and the checklist's settings are k
 
 ## Lock-on
 
-Keys: `LockOn = 1`, and `LockOnToggle` for the targeting type. In the launcher: Settings → Advanced… → Modern, "Lock-on" and "Targeting type".
+Keys: `LockOn = 1`, and `LockOnToggle` for the targeting type. In the Mac app: Settings → Advanced… → Modern, "Lock-on" and "Targeting type".
 
 L locks on to an enemy, as in Ocarina of Time.
 
@@ -347,7 +358,7 @@ With `LockOn = 1`, L belongs to the lock, as R belongs to the item bar. So L no 
 
 ## Jump
 
-Key: `Jump = 1`. In the launcher: Settings → Advanced… → Modern, "Jump".
+Key: `Jump = 1`. In the Mac app: Settings → Advanced… → Modern, "Jump".
 
 Press A to hop, when nothing in front of Link takes A. A still talks, reads, lifts, pulls and opens as before; Link hops only where A would do nothing.
 
@@ -361,7 +372,7 @@ Press A to hop, when nothing in front of Link takes A. A still talks, reads, lif
 
 ### Jump attack
 
-Key: `JumpAttack = 1`, with `Jump = 1`. In the launcher: Settings → Advanced… → Modern, "Jump attack".
+Key: `JumpAttack = 1`, with `Jump = 1`. In the Mac app: Settings → Advanced… → Modern, "Jump attack".
 
 Press A to hop, then B in the air: Link swings the sword and keeps moving.
 
@@ -371,7 +382,7 @@ Press A to hop, then B in the air: Link swings the sword and keeps moving.
 
 ## The horse
 
-Key: `Horse = 1`, with `ItemBar = 1` and the optimized renderer (`NewRenderer = 1`). In the launcher: Settings → Advanced… → Modern, "The horse Rhiannon".
+Key: `Horse = 1`, with `ItemBar = 1` and the optimized renderer (`NewRenderer = 1`). In the Mac app: Settings → Advanced… → Modern, "The horse Rhiannon".
 
 Once Link has the Master Sword, he has a white horse, Rhiannon. She comes outdoors, in both worlds. In the Dark World she is black, with a silver mane and tail. Before the sword the item bar has no tile for her. She stays his when the sword goes to the smiths.
 
@@ -414,7 +425,7 @@ On an iPhone Duo the game fills the screen, closed and open. The HUD in the corn
 
 ## Controller vibration
 
-Key: `ControllerVibration = 1`. In the launcher: Settings → Advanced… → Modern, "Controller vibration".
+Key: `ControllerVibration = 1`. In the Mac app: Settings → Advanced… → Modern, "Controller vibration".
 
 The controller vibrates with what happens in the game. It needs a controller with vibration motors; on one without them, nothing changes. It works on the Mac, the iPad and the Apple TV. On the iPad and the Apple TV, Settings → Controller Buttons → Test Vibration plays a pulse.
 
@@ -432,27 +443,27 @@ The secret detector gem's pulses near a secret need this key too. With it off, t
 
 ## Orchestral music
 
-Key: `EnableMSU`. In the launcher: Settings → "Orchestral music". On the iPad and the Apple TV: Settings → "Orchestral Music".
+Key: `EnableMSU`. In the Mac app: Settings → "Orchestral music". On the iPad and the Apple TV: Settings → "Orchestral Music".
 
 Recorded tracks play in place of the game's own music. You need an MSU-1 music pack on your Mac; the game brings none.
 
 1. Put the pack's files in the game folder on the Mac: `msu/alttp_msu-1.pcm`, and so on.
-2. In the launcher, turn on "Orchestral music", then "Share with iPad and Apple TV". The tracks go to your own iCloud and use its storage. A pack can be over 400 MB.
+2. In the Mac app, turn on "Orchestral music", then "Share with iPad and Apple TV". The tracks go to your own iCloud and use its storage. A pack can be over 400 MB.
 3. On the iPad or the Apple TV, turn on "Orchestral Music". The tracks download while you play. A track that is not there yet plays as the game's own music.
 
 ## Character sprites
 
-Key: `LinkGraphics`. In the launcher: Settings → "Link's look". On the iPad and the Apple TV: Settings → "Link's Look".
+Key: `LinkGraphics`. In the Mac app: Settings → "Link's look". On the iPad and the Apple TV: Settings → "Link's Look".
 
 A `.zspr` file gives Link another look. You find many at snesrev.github.io/sprites-gfx; the game brings none.
 
-1. In the launcher, choose "Add…" and the file.
+1. In the Mac app, choose "Add…" and the file.
 2. Turn on "Sync sprites with iCloud". Your sprites then go to your iPad and Apple TV through your own iCloud. The switch is one for all devices.
 3. On the iPad or the Apple TV, choose the sprite in "Link's Look". Each device keeps its own choice.
 
 ## Companion API
 
-Key: `CompanionApi = 48151` (the port; `0` is off). In the launcher: Settings → Advanced… → Modern, "Companion API". While the game runs, "Open Live Page" there opens the live page.
+Key: `CompanionApi = 48151` (the port; `0` is off). In the Mac app: Settings → Advanced… → Modern, "Companion API". While the game runs, "Open Live Page" there opens the live page.
 
 The game serves a small web API, so that a companion app can follow the game: a live map on a second screen, a tracker, a stream overlay. It only reads the game: an app can't change anything.
 

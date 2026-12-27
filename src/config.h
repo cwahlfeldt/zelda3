@@ -58,6 +58,7 @@ typedef struct Config {
   bool enable_audio;
   bool linear_filtering;
   uint8 output_method;
+  uint8 frame_rate;  // pictures a second: 120, or 60 for all else (0 too)
   uint16 audio_freq;
   uint8 audio_channels;
   uint16 audio_samples;

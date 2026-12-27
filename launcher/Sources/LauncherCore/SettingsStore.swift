@@ -109,6 +109,16 @@ public final class SettingsStore {
         write(Preset.firstLaunchValues(current: value) + (hasDiorama ? dioramaValues : []))
     }
 
+    /// What the Mac app does before the game starts, on a screen of `rate` Hz. With no settings
+    /// file: the first-launch setup. 120 frames a second go on when the screen can show them, once:
+    /// a settings file that has the key keeps its value.
+    public func prepareForGame(screenRate rate: Int) {
+        let isNew = !hasUserFile
+        if isNew { applyFirstLaunch() }
+        let hasRate = document.value(section: Self.frameRate.section.rawValue, key: Self.frameRate.key) != nil
+        if isNew || !hasRate, rate >= 100 { smooth = true }
+    }
+
     /// Sets the values in one save. Always writes the file, so the game reads these settings
     /// from now on.
     func write(_ values: [(setting: Setting, value: String)]) {

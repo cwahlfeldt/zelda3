@@ -92,15 +92,36 @@ class GameActivity : SDLActivity() {
     }
 
     override fun createSDLSurface(context: android.content.Context) = super.createSDLSurface(context).also { surface: SDLSurface ->
-        // The game has 60 frames a second. On a faster screen, this lets the system show each
-        // frame equally long.
         surface.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) = Unit
             override fun surfaceDestroyed(holder: SurfaceHolder) = Unit
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                if (Build.VERSION.SDK_INT >= 30) holder.surface.setFrameRate(60f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
-            }
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = tellFrameRate(holder.surface)
         })
+    }
+
+    /** The pictures a second that the game shows. */
+    @Volatile private var frameRate = 60f
+
+    /**
+     * The system can keep a game at 60 on a faster screen, so the game has to ask for 120, and only
+     * the default kind of request can raise the screen's rate. With 60, the fixed kind lets the
+     * system show each frame equally long.
+     */
+    private fun tellFrameRate(surface: Surface) {
+        if (Build.VERSION.SDK_INT < 30 || !surface.isValid) return
+        surface.setFrameRate(frameRate, if (frameRate > 60f) Surface.FRAME_RATE_COMPATIBILITY_DEFAULT else Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+    }
+
+    /**
+     * The game calls this at its start (`Host_AskFor120` in `host.c`), on its own thread, with
+     * what the setting says. Returns whether the screen can show 120 pictures a second.
+     */
+    @Suppress("unused", "DEPRECATION")
+    fun askFor120(on: Boolean): Boolean {
+        val can = windowManager.defaultDisplay.supportedModes.any { it.refreshRate > 100f }
+        frameRate = if (on && can) 120f else 60f
+        runOnUiThread { tellFrameRate(mSurface.holder.surface) }
+        return can
     }
 
     fun dp(size: Int) = (size * resources.displayMetrics.density).toInt()

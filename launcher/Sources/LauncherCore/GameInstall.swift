@@ -3,56 +3,42 @@ import Foundation
 /// A zelda3 game folder. It holds `zelda3.ini`, `zelda3_assets.dat`, the saves and
 /// your settings, and the game runs with it as its current folder.
 ///
-/// There are two kinds:
-/// - A source folder: the repo checkout, where `make` builds the `zelda3` binary.
-/// - The one-app build: the game is inside the app's own program, which is the game when
-///   its first argument is `--game`. `zelda3.ini` is in `Contents/Resources`, and the
-///   game's files live in `~/Library/Application Support/Zelda3`.
+/// The Mac app has the game in its own program. There are two kinds of folders for it:
+/// - The app's own: `~/Library/Application Support/Zelda3`. `zelda3.ini` and the shaders come
+///   from the app's `Contents/Resources`.
+/// - A source folder: the repo checkout, for the app in `launcher/build`.
 public struct GameInstall: Equatable, Sendable {
     public let folder: URL
-    /// The game. In a source folder it is `zelda3` in the folder; in the one-app build it is the app's own program.
-    public let binary: URL
-    /// What `binary` gets before the game's own arguments: `--game` in the one-app build.
-    public let arguments: [String]
-    public static let gameArgument = "--game"
-    /// The one-app build: the app's own `zelda3.ini`, which `prepare()` copies into the folder,
-    /// with the `shaders` folder beside it.
+    /// The app's own `zelda3.ini`, which `prepare()` copies into the folder, with the `shaders`
+    /// folder beside it. Nil for a source folder, which has its own.
     public let bundledIni: URL?
 
-    public init(folder: URL) {
+    public init(folder: URL, bundledIni: URL? = nil) {
         self.folder = folder.standardizedFileURL
-        binary = self.folder.appending(path: "zelda3")
-        arguments = []
-        bundledIni = nil
+        self.bundledIni = bundledIni?.standardizedFileURL
     }
 
-    public init(folder: URL, bundledBinary: URL, bundledIni: URL) {
-        self.folder = folder.standardizedFileURL
-        binary = bundledBinary.standardizedFileURL
-        arguments = [Self.gameArgument]
-        self.bundledIni = bundledIni.standardizedFileURL
-    }
-
-    /// True when the game ships inside the app, so there is nothing to build.
+    /// The app's own folder, not a source folder.
     public var isBundled: Bool { bundledIni != nil }
 
-    /// Where the one-app build keeps the game's files.
+    /// Where the app keeps the game's files.
     public static var applicationSupportFolder: URL {
         URL.applicationSupportDirectory.appending(path: "Zelda3", directoryHint: .isDirectory)
     }
 
-    /// The game inside an app: the app's own program and its `zelda3.ini`. Nil when the
-    /// bundle has no program or no `zelda3.ini` (the launcher outside an app, `swift run`).
+    /// The app's own game folder. Nil when the bundle has no `zelda3.ini` (`swift run`).
     public static func bundled(in bundle: Bundle, folder: URL = applicationSupportFolder) -> GameInstall? {
-        guard let binary = bundle.executableURL,
-              FileManager.default.isExecutableFile(atPath: binary.path(percentEncoded: false)),
-              let ini = bundle.url(forResource: "zelda3", withExtension: "ini") else { return nil }
-        return GameInstall(folder: folder, bundledBinary: binary, bundledIni: ini)
+        bundle.url(forResource: "zelda3", withExtension: "ini").map { GameInstall(folder: folder, bundledIni: $0) }
     }
 
-    /// For the one-app build: makes the folder and puts the app's `zelda3.ini` and shaders in
+    /// The ROM inside an app that `build-app.sh --rom` made for its owner only.
+    public static func rom(in bundle: Bundle) -> URL? {
+        bundle.url(forResource: "zelda3", withExtension: "sfc")
+    }
+
+    /// For the app's own folder: makes the folder and puts the app's `zelda3.ini` and shaders in
     /// it, because the game reads them from its current folder. A copy that differs (from an
-    /// older app) is replaced; the launcher never writes `zelda3.ini`. Other files in `shaders`
+    /// older app) is replaced; the app never writes `zelda3.ini`. Other files in `shaders`
     /// are the player's and stay. A source folder needs nothing.
     public func prepare() throws {
         guard let bundledIni else { return }
@@ -74,7 +60,7 @@ public struct GameInstall: Equatable, Sendable {
         if (try? Data(contentsOf: copy)) != data { try data.write(to: copy, options: .atomic) }
     }
 
-    /// The default settings that ship with the game. The launcher never writes it.
+    /// The default settings that ship with the game. The app never writes it.
     public var templateIni: URL { folder.appending(path: "zelda3.ini") }
     /// Your settings. When it exists, the game reads it instead of `zelda3.ini`.
     public var userIni: URL { folder.appending(path: "zelda3.user.ini") }
@@ -87,58 +73,48 @@ public struct GameInstall: Equatable, Sendable {
         }
     }
 
-    public static func isGameFolder(_ url: URL) -> Bool {
+    /// Copies the saves, the settings and the sprites of an older game folder, for an app that
+    /// moved out of the source folder. Does nothing when this folder has a save or settings.
+    /// The old folder stays as it is.
+    public func bringAlong(from old: GameInstall) throws {
         let fm = FileManager.default
-        let ini = url.appending(path: "zelda3.ini").path(percentEncoded: false)
-        let source = url.appending(path: "src/zelda_rtl.c").path(percentEncoded: false)
-        let binary = url.appending(path: "zelda3").path(percentEncoded: false)
-        return fm.fileExists(atPath: ini) && (fm.fileExists(atPath: source) || fm.isExecutableFile(atPath: binary))
+        guard old.folder != folder, saveCount == 0, !Self.exists(userIni) else { return }
+        try fm.createDirectory(at: saves, withIntermediateDirectories: true)
+        for name in (try? fm.contentsOfDirectory(atPath: old.saves.path(percentEncoded: false))) ?? [] where SaveSync.isSave(name) {
+            let copy = saves.appending(path: name)
+            if !Self.exists(copy) { try fm.copyItem(at: old.saves.appending(path: name), to: copy) }
+        }
+        for name in ["zelda3.user.ini", "sprites"] {
+            let (from, to) = (old.folder.appending(path: name), folder.appending(path: name))
+            if Self.exists(from), !Self.exists(to) { try fm.copyItem(at: from, to: to) }
+        }
     }
 
-    /// Looks for the game in this order:
-    /// 1. the folders above `start` (the app lives in `launcher/build` inside the repo),
-    /// 2. the game inside the app (`bundled`),
-    /// 3. the folder the person chose before,
-    /// 4. `~/code/zelda3`.
-    public static func locate(from start: URL?, remembered: String?, bundled: GameInstall? = nil) -> GameInstall? {
-        var above: [URL] = []
-        if var url = start?.standardizedFileURL {
-            for _ in 0..<6 {
-                url.deleteLastPathComponent()
-                above.append(url)
-                if url.path == "/" { break }
-            }
+    private static func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) }
+
+    public static func isSourceFolder(_ url: URL) -> Bool {
+        exists(url.appending(path: "zelda3.ini")) && exists(url.appending(path: "src/zelda_rtl.c"))
+    }
+
+    /// The source folder above `start`: the app lives in `launcher/build` inside the repo.
+    public static func sourceFolder(above start: URL?) -> GameInstall? {
+        guard var url = start?.standardizedFileURL else { return nil }
+        for _ in 0..<6 {
+            url.deleteLastPathComponent()
+            if isSourceFolder(url) { return GameInstall(folder: url) }
+            if url.path == "/" { break }
         }
-        if let found = above.first(where: isGameFolder) { return GameInstall(folder: found) }
-        if let bundled { return bundled }
-        var others: [URL] = []
-        if let remembered { others.append(URL(filePath: remembered, directoryHint: .isDirectory)) }
-        others.append(URL.homeDirectory.appending(path: "code/zelda3"))
-        return others.first(where: isGameFolder).map(GameInstall.init)
+        return nil
     }
 
     // MARK: Status
 
-    public struct Status: Equatable, Sendable {
-        public var binaryBuilt: Date?
-        public var assetsBuilt: Date?
-        public var hasRom: Bool
-        public var userIniSaved: Date?
-        public var saveStateCount: Int
+    /// The game made its data from the ROM.
+    public var hasGameData: Bool { Self.exists(assets) }
 
-        public var canPlay: Bool { binaryBuilt != nil && assetsBuilt != nil }
-    }
-
-    public func status() -> Status {
-        let fm = FileManager.default
-        func modified(_ url: URL) -> Date? {
-            (try? fm.attributesOfItem(atPath: url.path(percentEncoded: false)))?[.modificationDate] as? Date
-        }
-        let binaryDate = fm.isExecutableFile(atPath: binary.path(percentEncoded: false)) ? modified(binary) : nil
-        let saveCount = (try? fm.contentsOfDirectory(atPath: saves.path(percentEncoded: false)))?
+    public var saveCount: Int {
+        (try? FileManager.default.contentsOfDirectory(atPath: saves.path(percentEncoded: false)))?
             .filter { $0.hasSuffix(".sav") }.count ?? 0
-        return Status(binaryBuilt: binaryDate, assetsBuilt: modified(assets), hasRom: rom != nil,
-                      userIniSaved: modified(userIni), saveStateCount: saveCount)
     }
 
     /// Shows a path relative to the game folder when it is inside it.

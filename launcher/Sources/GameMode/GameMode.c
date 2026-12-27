@@ -1,54 +1,69 @@
 #include "GameMode.h"
-#include <stdio.h>
+#include <stddef.h>
 
 #ifdef GAME_INSIDE
 #include <SDL.h>
 
-int zelda3_main(int argc, char **argv);  // the game: main() of src/main.c
-#endif
+// src/main.c
+int zelda3_main(int argc, char **argv);
+void Zelda3_Autosave(bool load);
+bool Zelda3_StartsAgain(void);
 
-int GameMode_Run(int argc, char **argv) {
-#ifdef GAME_INSIDE
-  argv[1] = argv[0];
-  return zelda3_main(argc - 1, argv + 1);
-#else
-  fprintf(stderr, "This launcher has no game inside. launcher/build-app.sh builds the one that has.\n");
-  return 1;
-#endif
+bool GameMode_IsInside(void) { return true; }
+
+int GameMode_Run(void) {
+  char *args[] = { "zelda3", NULL };
+  int result;
+  do
+    result = zelda3_main(1, args);
+  while (result == 0 && Zelda3_StartsAgain());
+  return result;
 }
 
-void GameMode_OpenPads(void) {
-#ifdef GAME_INSIDE
-  // Else SDL2 takes SIGTERM and SIGINT, and they no longer end the launcher.
-  SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
-  SDL_Init(SDL_INIT_GAMECONTROLLER);
-#endif
+void GameMode_Quit(void) {
+  SDL_Event quit = { .type = SDL_QUIT };
+  SDL_PushEvent(&quit);
 }
 
-void GameMode_ClosePads(void) {
-#ifdef GAME_INSIDE
-  SDL_Quit();
-#endif
+void GameMode_LoadSaves(void) {
+  Zelda3_Autosave(true);
 }
 
-const char *GameMode_PadPress(void) {
-  const char *press = NULL;
-#ifdef GAME_INSIDE
+void GameMode_DropPresses(void) {
+  // The releases stay: a key that was down before the settings is up now.
+  SDL_FlushEvent(SDL_KEYDOWN);
+  SDL_FlushEvent(SDL_CONTROLLERBUTTONDOWN);
+}
+
+const char *GameMode_PadButton(void) {
   // In the order of SDL_GameControllerButton and SDL_GameControllerAxis.
   static const char *const kButtons[] = { "A", "B", "X", "Y", "Back", "Guide", "Start", "L3", "R3", "Lb", "Rb",
                                           "DpadUp", "DpadDown", "DpadLeft", "DpadRight" };
   static const char *const kAxes[SDL_CONTROLLER_AXIS_MAX] = { "Stick", "Stick", NULL, NULL, "L2", "R2" };
-  for (SDL_Event e; SDL_PollEvent(&e); ) {
-    if (e.type == SDL_CONTROLLERDEVICEADDED)
-      SDL_GameControllerOpen(e.cdevice.which);
-    else if (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.button < SDL_arraysize(kButtons))
-      press = kButtons[e.cbutton.button];
-    else if (e.type == SDL_CONTROLLERAXISMOTION && SDL_abs(e.caxis.value) >= 16000 && !press)
-      press = kAxes[e.caxis.axis];
+  const char *name = NULL;
+  SDL_GameControllerUpdate();
+  for (int i = 0; i < SDL_NumJoysticks(); i++) {
+    // The game opens a new controller in its loop, which stands still now.
+    SDL_GameController *pad = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(i));
+    if (!pad && !(pad = SDL_IsGameController(i) ? SDL_GameControllerOpen(i) : NULL))
+      continue;
+    if (!name)
+      name = "";
+    for (int b = 0; b < SDL_arraysize(kButtons); b++)
+      if (SDL_GameControllerGetButton(pad, b))
+        return kButtons[b];
+    // The game takes an axis from this point on (HandleGamepadAxisInput in src/main.c).
+    for (int a = 0; a < SDL_CONTROLLER_AXIS_MAX; a++)
+      if (kAxes[a] && SDL_abs(SDL_GameControllerGetAxis(pad, a)) >= 16000)
+        name = kAxes[a];
   }
-  for (int i = 0; i < SDL_NumJoysticks() && !press; i++)
-    if (SDL_IsGameController(i))
-      press = "";
-#endif
-  return press;
+  return name;
 }
+#else
+bool GameMode_IsInside(void) { return false; }
+int GameMode_Run(void) { return 1; }
+void GameMode_Quit(void) {}
+void GameMode_LoadSaves(void) {}
+void GameMode_DropPresses(void) {}
+const char *GameMode_PadButton(void) { return NULL; }
+#endif

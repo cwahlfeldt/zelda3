@@ -345,6 +345,9 @@ static void GlslShader_GetUniforms(GlslShader *gs) {
     p->unif.WorldTexture = glGetUniformLocation(program, "WorldTexture");
     p->unif.HasWorld = glGetUniformLocation(program, "HasWorld");
     gs->wants_world |= p->unif.WorldTexture >= 0;
+    p->unif.IsBetween = glGetUniformLocation(program, "IsBetween");
+    p->unif.GroundShift = glGetUniformLocation(program, "GroundShift");
+    gs->knows_between |= p->unif.IsBetween >= 0;
     for (GlslParam *pa = gs->first_param; pa != NULL; pa = pa->next)
       pa->uniform[pass_idx] = glGetUniformLocation(program, pa->id);
   }
@@ -557,6 +560,10 @@ static void GlslShader_SetShaderVars(GlslShader *gs, RenderCtx *ctx, int pass) {
   RenderCtx_SetTexture(ctx, p->unif.WorldTexture, gs->world_texture ? gs->world_texture : gs->pass[0].gl_texture);
   if (p->unif.HasWorld >= 0)
     glUniform1i(p->unif.HasWorld, gs->world_texture != 0);
+  if (p->unif.IsBetween >= 0)
+    glUniform1i(p->unif.IsBetween, gs->is_between);
+  if (p->unif.GroundShift >= 0)
+    glUniform2fv(p->unif.GroundShift, 1, gs->ground_shift);
   // PassX uniforms
   for (int i = 1; i < pass; i++)
     RenderCtx_SetGlslTextureUniform(ctx, &p->unif.Pass[i], gs->pass[i].width, gs->pass[i].height, gs->pass[i].gl_texture);

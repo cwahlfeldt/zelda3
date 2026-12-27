@@ -34,7 +34,7 @@ enum {
 };
 
 Ppu* ppu_init() {
-  Ppu* ppu = (Ppu * )malloc(sizeof(Ppu));
+  Ppu* ppu = (Ppu * )calloc(1, sizeof(Ppu));  // Ours: it was malloc, and ppu_reset does not set all of it
   ppu->extraLeftRight = kPpuExtraLeftRight;
   return ppu;
 }
@@ -59,6 +59,7 @@ void ppu_reset(Ppu* ppu) {
   ppu->hudCutLeft = ppu->hudCutRight = 0;
   ppu->textShiftX = ppu->textShiftY = 0;
   ppu->worldOffset = 0;
+  ppu->worldOnly = false;
   ppu->irisOn = false;
   ppu->objPosOn = false;
   ppu->outsideFill = NULL;
@@ -177,9 +178,13 @@ static inline void ClearBackdrop(PpuPixelPrioBufs *buf) {
 }
 
 
-// The top byte of a pixel while the world picture is on (Ppu.worldOffset), else 0.
-static inline uint32 PpuWorldTag(Ppu *ppu, PpuZbufType z) {
-  return ppu->worldOffset ? (uint32)(z & 0xff00) << 16 : 0;
+// The top byte of pixel |i| of the line while the world picture is on (Ppu.worldOffset), else 0.
+static inline uint32 PpuWorldTag(Ppu *ppu, PpuZbufType z, size_t i) {
+  if (ppu->worldOffset == 0)
+    return 0;
+  if (ppu->worldOnly && (z & 0xd00) == 0x400)  // a sprite (layer 4 or 6)
+    return (uint32)((z >> 8 & 0xf) | ppu->objHalfPixel[i]) << 24;
+  return (uint32)(z & 0xff00) << 16;
 }
 
 // The width of the frame left and right of the SNES screen.
@@ -252,7 +257,7 @@ static void PpuFillOutside(Ppu *ppu, int line, uint32 *dst, int x, int n) {
       if (ppu->lineHasActors && ppu->seamObjPixelSrc[obj + i - ppu->objBuffer.data] == kPpuActorSrc)
         color = ppu->actorCgram[v & 0xf];
       dst[i] = ppu->brightnessMult[color & 0x1f] << 16 | ppu->brightnessMult[(color >> 5) & 0x1f] << 8 |
-               ppu->brightnessMult[(color >> 10) & 0x1f] | PpuWorldTag(ppu, obj[i]);
+               ppu->brightnessMult[(color >> 10) & 0x1f] | PpuWorldTag(ppu, obj[i], obj + i - ppu->objBuffer.data);
     }
   }
 }
@@ -305,16 +310,19 @@ static void PpuRunLine(Ppu *ppu, int line) {
 
 static void PpuRunTopLine(Ppu *ppu, int line);
 
-// Draws a line with |run|, and draws it again in the world picture when that is on.
+// Draws a line with |run|, and draws it again in the world picture when that is on. An
+// in-between picture (worldOnly) is a world picture alone.
 static void PpuRunLineAndWorld(Ppu *ppu, int line, void (*run)(Ppu *ppu, int line)) {
-  run(ppu, line);
+  size_t offset = ppu->worldOnly ? 0 : ppu->worldOffset;
+  if (!ppu->worldOnly)
+    run(ppu, line);
   if (ppu->worldOffset == 0)
     return;
   uint8 main_layers = ppu->screenEnabled[0], sub_layers = ppu->screenEnabled[1];
   ppu->screenEnabled[0] &= ~4, ppu->screenEnabled[1] &= ~4;
-  ppu->renderBuffer += ppu->worldOffset;
+  ppu->renderBuffer += offset;
   run(ppu, line);
-  ppu->renderBuffer -= ppu->worldOffset;
+  ppu->renderBuffer -= offset;
   ppu->screenEnabled[0] = main_layers, ppu->screenEnabled[1] = sub_layers;
 }
 
@@ -1362,7 +1370,7 @@ static NOINLINE void PpuDrawWholeLine(Ppu *ppu, uint y) {
         uint32 color = own_colors ? PpuSeamPixelColor(ppu, 0, i) : ppu->cgram[ppu->bgBuffers[0].data[i] & 0xff];
         dst[0] = ppu->brightnessMult[color & clip_color_mask] << 16 |
                  ppu->brightnessMult[(color >> 5) & clip_color_mask] << 8 |
-                 ppu->brightnessMult[(color >> 10) & clip_color_mask] | PpuWorldTag(ppu, ppu->bgBuffers[0].data[i]);
+                 ppu->brightnessMult[(color >> 10) & clip_color_mask] | PpuWorldTag(ppu, ppu->bgBuffers[0].data[i], i);
       } while (dst++, ++i < right);
     } else {
       uint8 *half_color_map = ppu->halfColor ? ppu->brightnessMultHalf : ppu->brightnessMult;
@@ -1397,7 +1405,7 @@ static NOINLINE void PpuDrawWholeLine(Ppu *ppu, uint y) {
             b += b2;
           }
         }
-        dst[0] = color_map[b] | color_map[g] << 8 | color_map[r] << 16 | PpuWorldTag(ppu, ppu->bgBuffers[0].data[i]);
+        dst[0] = color_map[b] | color_map[g] << 8 | color_map[r] << 16 | PpuWorldTag(ppu, ppu->bgBuffers[0].data[i], i);
       } while (dst++, ++i < right);
     }
   } while (cw_clip_math >>= 1, ++windex < cwin.nr);
@@ -1751,6 +1759,16 @@ static bool PpuObjPosition(Ppu *ppu, int i, int y8, int x9, int *x, int *y) {
   return true;
 }
 
+bool PpuGetObjPosition(Ppu *ppu, int i, int *x, int *y) {
+  int y8 = ppu->oam[i * 2] >> 8, high = ppu->oam[0x100 + (i >> 3)] >> ((i & 7) * 2);
+  int x9 = (ppu->oam[i * 2] & 0xff) + (high & 1) * 256;
+  if (ppu->objPosOn)
+    return PpuObjPosition(ppu, i, y8, x9, x, y);
+  *x = x9 - (x9 >= 256 + PpuViewRight(ppu)) * 512;
+  *y = y8 > 0xf0 ? y8 - 256 : y8;
+  return y8 != 0xf0;
+}
+
 // The pixels of the actors on the line: those in front of the sprites (before the sprites
 // draw, since the first pixel in the buffer stays) or those behind them (after).
 static bool PpuDrawActors(Ppu *ppu, int line, bool front) {
@@ -1771,6 +1789,7 @@ static bool PpuDrawActors(Ppu *ppu, int line, bool front) {
       if (pixel != 0 && (dst[0] & 0xff) == 0) {
         dst[0] = z + pixel;
         ppu->seamObjPixelSrc[x + kPpuExtraLeftRight] = kPpuActorSrc;
+        ppu->objHalfPixel[x + kPpuExtraLeftRight] = ppu->actorHalf[k];
         drew = true;
       }
     }
@@ -1873,6 +1892,8 @@ static bool PpuEvaluateOam(Ppu *ppu, int line) {
             dst[0] = z + pixel;
             if (seam_src)
               ppu->seamObjPixelSrc[dst - ppu->objBuffer.data] = seam_src;
+            if (ppu->worldOnly)
+              ppu->objHalfPixel[dst - ppu->objBuffer.data] = ppu->objHalf[index >> 1];
           }
         }
       }

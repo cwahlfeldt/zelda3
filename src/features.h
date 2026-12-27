@@ -127,10 +127,13 @@ extern uint32 g_wanted_zelda_features, g_wanted_zelda_features1;
 
 // Zoom out (key ZoomOut, src/modern.c): the screen shows more of the world. The view is the
 // 256x224 SNES screen plus |side| pixels left and right, |top| lines above and |bottom| lines
-// below (indoors the SNES screen can sit off the middle, see Zoom_RoomView). |native_side| is the side space of the normal screen. Set at start from the
-// config; the zoom fields are 0 when the zoom is off.
+// below (indoors the SNES screen can sit off the middle, see Zoom_RoomView). |native_side| is the
+// side space of the normal screen, and |view_side| the one it would have with the shape of the
+// zoomed view: a phone is wider than the normal screen can be. Set at start from the config; the
+// zoom fields are 0 when the zoom is off.
 typedef struct ZoomView {
   int native_side, native_height;
+  int view_side;
   int side, top, bottom;
 } ZoomView;
 extern ZoomView g_zoom;
@@ -222,16 +225,17 @@ void ZoomOam_Set(OamEnt *oam, uint16 x, uint16 y);
 void ZoomOam_Near(int first, int count, int x, int y);
 // Around the code of one object (a sprite, an ancilla, a garnish): the OAM entries that the
 // code changed and did not record take the position nearest to the object, at screen (x, y).
+// They belong to |owner| (an object of src/between.h).
 void ZoomOam_BeforeObject(void);
-void ZoomOam_AfterObject(int x, int y);
+void ZoomOam_AfterObject(int owner, int x, int y);
 // Entries [oam, oam + count) belong to text on BG3 (the GAME OVER letters, the fairy of the
 // choice below them): they move with it when a zoomed frame draws it in its middle.
 void ZoomOam_Text(OamEnt *oam, int count);
 void ZoomOam_Clear(void);
 // Copies the positions of this frame's OAM to the PPU, with the OAM.
 void ZoomOam_CopyToPpu(void);
-// Sets g_zoom from the normal screen and the ZoomOut percent (100 or less is off).
-void Zoom_Setup(int native_side, int native_height, int percent);
+// Sets g_zoom from the normal screen, the shape of the view and the ZoomOut percent (100 or less is off).
+void Zoom_Setup(int native_side, int view_side, int native_height, int percent);
 // The live zoom (keys ViewZoomIn, ViewZoomOut and ViewZoomReset): -1 zooms in, 1 zooms out
 // (more of the world), 0 goes back to the ZoomOut percent of the config. It needs the seamless
 // overworld, as the zoom does. While a detailed map is open, the keys zoom the map.
@@ -267,6 +271,8 @@ void Zoom_ConfigureIris(bool zoom);
 // Once per drawn frame, after Zoom_RoomView: the rooms around a zoomed view indoors, for the
 // PPU's outsideFill (none when |zoom| is false).
 void Zoom_ConfigureOutside(bool zoom);
+// Moves those rooms with the ground, for an in-between picture (src/between.c).
+void Zoom_MoveOutside(int x, int y);
 void Zoom_OnStateLoaded(void);
 // Once per drawn frame: where pixel (0, 0) of the SNES screen is in the frame that the player
 // sees. After a seamless door it can be above or left of the frame (negative).

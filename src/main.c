@@ -21,6 +21,7 @@
 #include "zelda_rtl.h"
 #include "zelda_cpu_infra.h"
 
+#include "between.h"
 #include "config.h"
 #include "modern.h"
 #include "assets.h"
@@ -29,9 +30,15 @@
 #include "util.h"
 #include "audio.h"
 
-// Ours: an app has the game in it: the iPad app and the Apple TV app (ios/), or the Android app
-// (android/). The app has the settings screen and the on-screen controls (the Host_ functions).
+// Ours: an app has the game in it, and shows its settings over the game (the Host_ functions): the
+// iPad app and the Apple TV app (ios/), the Android app (android/) and the Mac app (launcher/).
+// All but the Mac are a device of one screen, which the game fills, with on-screen controls.
 #if defined(__IPHONEOS__) || defined(__ANDROID__)
+#define HOST_DEVICE 1
+#else
+#define HOST_DEVICE 0
+#endif
+#if HOST_DEVICE || defined(ZELDA3_MAC_APP)
 #define HOST_APP 1
 #else
 #define HOST_APP 0
@@ -80,7 +87,7 @@ static uint32 g_gamepad_modifiers;
 static uint16 g_gamepad_last_cmd[kGamepadBtn_Count];
 
 void NORETURN Die(const char *error) {
-#if defined(NDEBUG) && defined(_WIN32)
+#if (defined(NDEBUG) && defined(_WIN32)) || defined(ZELDA3_MAC_APP)
   SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kWindowTitle, error, NULL);
 #endif
   fprintf(stderr, "Error: %s\n", error);
@@ -156,6 +163,10 @@ static SDL_HitTestResult HitTestCallback(SDL_Window *win, const SDL_Point *pt, v
 }
 
 uint8 *OpenGLRenderer_WorldPixels();
+void OpenGLRenderer_WantBetween(bool on);
+bool OpenGLRenderer_CanDrawBetween();
+uint8 *OpenGLRenderer_BetweenPixels();
+void OpenGLRenderer_PresentBetween(const float ground_shift[2]);
 
 // Ours: does the frame show the game's world? Not the screens before the game (modules 0 to 5),
 // the story (20), the maps, or a frame at 4 times the resolution.
@@ -165,7 +176,62 @@ static bool FrameShowsWorld(int render_scale) {
          main_module_index > 5 && main_module_index != 20 && !dungeon_map;
 }
 
-static void DrawPpuFrameWithPerf() {
+// Ours: ---- 120 pictures a second (key FrameRate, src/between.h)
+// The game still runs 60 steps a second. A step has two pictures, half a step apart: the in-between
+// picture and the frame. On a screen of about 120 Hz its own rhythm paces them, and the clock only
+// keeps the game from running ahead. On a faster screen the clock paces them. When the time is
+// not there (a slow moment, or a screen that shows only 60) the step has only its frame, so the
+// game never slows down.
+static const double kStepMs = 1000.0 / 60, kHalfStepMs = 500.0 / 60;
+static struct {
+  bool on;        // the setting is on, and the renderer can draw the in-between pictures
+  bool fast;      // the window is on a screen with more than 60 Hz
+  double ahead;   // how far a picture can be before its time, in ms
+  int check;      // steps until the next look at the screen
+  double due;     // when the pictures of this step begin
+  double shown;   // when the last picture came
+} g_pace;
+
+static double Pace_Now(void) {
+  return SDL_GetPerformanceCounter() * 1000.0 / SDL_GetPerformanceFrequency();
+}
+
+static void Pace_WaitUntil(double time) {
+  double left = time - Pace_Now();
+  if (left >= 1)
+    SDL_Delay((uint32)IntMin((int)left, 100));
+}
+
+// At the start of a step's pictures: is there time for both?
+static bool Pace_BeginStep(void) {
+  if (g_pace.check-- == 0) {
+    g_pace.check = 30;
+    SDL_DisplayMode mode;
+    int rate = SDL_GetCurrentDisplayMode(IntMax(SDL_GetWindowDisplayIndex(g_window), 0), &mode) == 0 ? mode.refresh_rate : 0;
+#ifdef __ANDROID__
+    rate = 120;  // SDL can have an old one, and Host_AskFor120 said that the screen has it.
+#endif
+    g_pace.fast = rate == 0 || rate >= 100;
+    g_pace.ahead = rate < 130 ? 12 : 0;
+  }
+  double now = Pace_Now();
+  if (now > g_pace.due + 500 || now < g_pace.due - 500)
+    g_pace.due = now;
+  return g_pace.fast && now < g_pace.due + kHalfStepMs;
+}
+
+// Before the frame of a step, |between| after its in-between picture: waits for its half.
+static void Pace_BeforeFrame(bool between, bool in_time) {
+  if (g_pace.fast && in_time) {
+    // A step with no in-between picture leaves its first half to the frame before.
+    if (!between)
+      Pace_WaitUntil(g_pace.shown + kHalfStepMs * 1.25);
+    Pace_WaitUntil(g_pace.due + kHalfStepMs - g_pace.ahead);
+  }
+}
+
+static void DrawPpuFrameWithPerf(bool turbo) {
+  bool in_time = g_pace.on && Pace_BeginStep(), between = false;
   int render_scale = PpuGetCurrentRenderScale(g_zenv.ppu, g_ppu_render_flags);
   uint8 *pixel_buffer = 0;
   int pitch = 0;
@@ -174,7 +240,10 @@ static void DrawPpuFrameWithPerf() {
     int w = g_snes_width * kDetailedMap_Scale, h = g_snes_height * kDetailedMap_Scale;
     g_renderer_funcs.BeginDraw(w, h, &pixel_buffer, &pitch);
     DetailedMap_Draw(pixel_buffer, pitch, w, h);
+    Between_Forget();
+    Pace_BeforeFrame(false, in_time);
     g_renderer_funcs.EndDraw();
+    g_pace.shown = Pace_Now();
     return;
   }
   // Zoom out makes some frames bigger. The window keeps its size, so the pixels get smaller.
@@ -203,7 +272,21 @@ static void DrawPpuFrameWithPerf() {
   ModernOverlay_Draw(pixel_buffer, pitch, width, height, render_scale);
   if (g_display_perf)
     RenderNumber(pixel_buffer + pitch * render_scale, pitch, g_curr_fps, render_scale == 4);
+  if (g_pace.on) {
+    Between_Record(width, height, world != NULL);
+    uint8 *mid = OpenGLRenderer_BetweenPixels();
+    float shift[2];
+    between = in_time && !turbo &&
+              Between_Draw(pixel_buffer, world, mid, mid + g_zenv.ppu->worldOffset, pitch, shift);
+    if (between) {
+      Pace_WaitUntil(g_pace.due - g_pace.ahead);
+      OpenGLRenderer_PresentBetween(shift);
+      g_pace.shown = Pace_Now();
+    }
+    Pace_BeforeFrame(between, in_time);
+  }
   g_renderer_funcs.EndDraw();
+  g_pace.shown = Pace_Now();
 }
 
 static SDL_mutex *g_audio_mutex;
@@ -353,25 +436,34 @@ void Zelda3_Autosave(bool load) {
 }
 
 // Ours, for the app's settings screen (Settings.swift in ios/Zelda3, SettingsPanel.kt in
-// android/). The game's loop asks the app each frame. The screen shows from Host_Settings, so the
+// android/, SettingsWindow.swift in launcher/). The game's loop asks the app each frame. The screen shows from Host_Settings, so the
 // game stands still under it. After a change to the settings the loop ends as at a quit, and the
 // app calls main again (Zelda3_StartsAgain). That run reads the new settings and keeps the machine
 // with its state.
 bool Host_WantsSettings(void);
 bool Host_Settings(void);
+static bool g_start_again;
+bool Zelda3_StartsAgain(void) { return g_start_again; }
+#endif
+
+#if HOST_DEVICE
 // The app plays the vibration itself: ios/Zelda3/Rumble.swift says why.
 void Host_Rumble(float low, float high, double seconds);
 // The buttons that are down on the app's on-screen controls: ios/Zelda3/TouchControls.swift.
 int Host_TouchButtons(void);
 void Host_SideInsets(float insets[2]);
-static bool g_start_again;
+#ifdef __ANDROID__
+// Asks the screen for 120 pictures a second, or for 60. Returns whether it can show 120.
+bool Host_AskFor120(bool on);
+#endif
 static bool g_fills_screen;
-bool Zelda3_StartsAgain(void) { return g_start_again; }
 
 // Ours: fits the frame in the app's window. The window's size and its safe area can change at any
 // time: a hinge, a turn of the device, another app beside it.
 static void FitFrameInWindow(void) {
-  int w = 0, h = 0, logical_w, logical_h;
+  int w = 0, h = 0, logical_w, logical_h, width = g_snes_width, height = g_snes_height;
+  if (!(enhanced_features1 && DetailedMap_IsOpen()))
+    Zoom_FrameSize(g_ppu_render_flags, &width, &height);
   if (g_renderer)
     SDL_GetRendererOutputSize(g_renderer, &w, &h);
   else
@@ -380,13 +472,15 @@ static void FitFrameInWindow(void) {
     return;
   // The frame has the screen's shape and fills a window of about that shape. In a window of
   // another shape it keeps its own shape, with bars. |part|: its part of the window's width.
-  float part = (float)h * g_snes_width / ((float)w * g_snes_height);
+  float part = (float)h * width / ((float)w * height);
   bool fills = g_fills_screen && part > 0.95f && part < 1.05f;
   g_config.ignore_aspect_ratio = fills;  // the OpenGL renderer reads it at each frame
   if (g_renderer) {
     SDL_RenderGetLogicalSize(g_renderer, &logical_w, &logical_h);
-    if ((logical_w == 0) != fills)
-      SDL_RenderSetLogicalSize(g_renderer, fills ? 0 : g_snes_width, fills ? 0 : g_snes_height);
+    if (fills)
+      width = height = 0;
+    if (logical_w != width || logical_h != height)
+      SDL_RenderSetLogicalSize(g_renderer, width, height);
   }
   if (fills || part > 1)
     part = 1;
@@ -423,24 +517,30 @@ int main(int argc, char** argv) {
   if (!g_start_again)
 #endif
     ZeldaInitialize();
-#if HOST_APP
+#if HOST_DEVICE
   // Ours: a wide frame takes the shape of the device's screen, not the shape the setting names.
+  // Most phones are wider than the normal screen can be. There only the zoomed view fills the screen.
+  enum { kWidestViewSide = kPpuViewSideMax / 2 - 64 };  // at 200% it is kPpuViewSideMax
   SDL_Rect screen;
+  int view_side = 0;
   if (g_config.extended_aspect_ratio && SDL_InitSubSystem(SDL_INIT_VIDEO) == 0 && SDL_GetDisplayBounds(0, &screen) == 0) {
     int width = (g_config.extend_y ? 240 : 224) * IntMax(screen.w, screen.h) / IntMin(screen.w, screen.h);
-    g_config.extended_aspect_ratio = IntMin(IntMax(width - 256, 0) / 2, 96);
+    view_side = IntMin(IntMax(width - 256, 0) / 2, kWidestViewSide);
+    g_config.extended_aspect_ratio = IntMin(view_side, 96);
     // The frame has a whole, even number of pixels, so it is up to 2 pixels narrower than
     // the screen's shape. It stretches over that, with no thin bars at the sides.
-    if (width >= 256 && width <= 256 + 2 * 96)
+    if (width >= 256 && width <= 256 + 2 * kWidestViewSide)
       g_config.ignore_aspect_ratio = true;
   }
   g_fills_screen = g_config.ignore_aspect_ratio;
+#else
+  int view_side = 0;
 #endif
   // 96 is the widest side space of a screen that is not zoomed out.
   g_zenv.ppu->extraLeftRight = UintMin(g_config.extended_aspect_ratio, 96);
   g_snes_width = (g_config.extended_aspect_ratio * 2 + 256);
   g_snes_height = (g_config.extend_y ? 240 : 224);
-  Zoom_Setup(g_zenv.ppu->extraLeftRight, g_snes_height, g_config.zoom_out);
+  Zoom_Setup(g_zenv.ppu->extraLeftRight, IntMax(view_side, g_zenv.ppu->extraLeftRight), g_snes_height, g_config.zoom_out);
   CompanionApi_Init(g_config.companion_api);
   Vibration_Setup(g_config.controller_vibration);
 
@@ -456,6 +556,10 @@ int main(int argc, char** argv) {
   ZeldaEnableMsu(g_config.enable_msu);
   ZeldaSetLanguage(g_config.language);
 
+#ifdef ZELDA3_MAC_APP
+  uint32 last_win_flags = g_win_flags;
+  g_win_flags = SDL_WINDOW_RESIZABLE;
+#endif
   if (g_config.fullscreen == 1)
     g_win_flags ^= SDL_WINDOW_FULLSCREEN_DESKTOP;
   else if (g_config.fullscreen == 2)
@@ -487,8 +591,10 @@ int main(int argc, char** argv) {
   int window_height = custom_size ? g_config.window_height : g_current_window_scale * g_snes_height;
 
   bool opengl_es = g_config.output_method == kOutputMethod_OpenGL_ES;
-  bool opengl = opengl_es || g_config.output_method == kOutputMethod_OpenGL;
-#if HOST_APP
+  // Ours: only the OpenGL renderer can draw the in-between pictures.
+  bool want_between = g_config.frame_rate == 120 && g_config.new_renderer && g_config.output_method != kOutputMethod_SDLSoftware;
+  bool opengl = opengl_es || g_config.output_method == kOutputMethod_OpenGL || want_between;
+#if HOST_DEVICE
   // Ours: the frame fills the screen, at the screen's full resolution. iOS, tvOS and Android have
   // no OpenGL but OpenGL ES.
   g_win_flags = SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_ALLOW_HIGHDPI;
@@ -498,11 +604,31 @@ int main(int argc, char** argv) {
     // Ours: draw at the full resolution of a Retina screen, so shaders keep the pixels sharp.
     g_win_flags |= SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI;
     OpenGLRenderer_Create(&g_renderer_funcs, opengl_es);
+    OpenGLRenderer_WantBetween(want_between);
   } else {
     g_renderer_funcs = kSdlRendererFuncs;
   }
 
-  SDL_Window* window = SDL_CreateWindow(kWindowTitle, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, window_width, window_height, g_win_flags);
+  SDL_Window* window = NULL;
+#ifdef ZELDA3_MAC_APP
+  // Ours: a start after the settings takes the window of the last run when it is of the same kind.
+  // So the game stays in its place, and a full screen does not close and open again.
+  static uint32 asked_flags;
+  static int asked_width, asked_height;
+  if (g_start_again && asked_flags == g_win_flags) {
+    window = g_window;
+    g_win_flags = last_win_flags;  // the player can have changed to full screen, or back
+    if (window_width != asked_width || window_height != asked_height)
+      SDL_SetWindowSize(window, window_width, window_height);
+  } else {
+    if (g_start_again)
+      SDL_DestroyWindow(g_window);
+    asked_flags = g_win_flags;
+  }
+  asked_width = window_width, asked_height = window_height;
+  if (!window)
+#endif
+    window = SDL_CreateWindow(kWindowTitle, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, window_width, window_height, g_win_flags);
   if(window == NULL) {
     printf("Failed to create window: %s\n", SDL_GetError());
     return 1;
@@ -515,9 +641,18 @@ int main(int argc, char** argv) {
     // Ours: a system with no OpenGL draws without the shader.
     g_renderer_funcs = kSdlRendererFuncs;
     initialized = g_renderer_funcs.Initialize(window);
+    want_between = false;
   }
   if (!initialized)
     return 1;
+  memset(&g_pace, 0, sizeof(g_pace));
+  g_pace.on = want_between && OpenGLRenderer_CanDrawBetween();
+  if (want_between && !g_pace.on)
+    printf("FrameRate = 120 does not work with this shader. The game shows 60 pictures a second.\n");
+#ifdef __ANDROID__
+  g_pace.on = Host_AskFor120(g_pace.on) && g_pace.on;
+#endif
+  Between_SetOn(g_pace.on);
 
   SDL_AudioDeviceID device = 0;
   SDL_AudioSpec want = { 0 }, have;
@@ -639,6 +774,8 @@ int main(int argc, char** argv) {
         break;
       }
     }
+#endif
+#if HOST_DEVICE
     // Ours: the game stands still while the app is not in front. SDL2 marks the window minimized then.
     if (SDL_GetWindowFlags(g_window) & SDL_WINDOW_MINIMIZED) {
       if (!audiopaused && device)
@@ -664,7 +801,7 @@ int main(int argc, char** argv) {
     if (g_input1_state & 0xf0)
       g_gamepad_buttons = 0;
     inputs |= g_gamepad_buttons;
-#if HOST_APP
+#if HOST_DEVICE
     inputs |= Host_TouchButtons();
 #endif
 
@@ -681,15 +818,22 @@ int main(int argc, char** argv) {
       continue;
     }
 
-#if HOST_APP
+#if HOST_DEVICE
     FitFrameInWindow();
 #endif
-    DrawPpuFrameWithPerf();
+    DrawPpuFrameWithPerf(g_turbo || (is_replay && g_replay_turbo));
 
     if (g_config.display_perf_title) {
       char title[60];
       snprintf(title, sizeof(title), "%s | FPS: %d", kWindowTitle, g_curr_fps);
       SDL_SetWindowTitle(g_window, title);
+    }
+
+    // Ours: with 120 pictures a second the pictures have waited for their time.
+    if (g_pace.on && g_pace.fast) {
+      g_pace.due += kStepMs;
+      lastTick = SDL_GetTicks();
+      continue;
     }
 
     // if vsync isn't working, delay manually
@@ -725,9 +869,14 @@ int main(int argc, char** argv) {
 
   SDL_DestroyMutex(g_audio_mutex);
   free(g_audiobuffer);
+  g_audiobuffer = g_audiobuffer_cur = g_audiobuffer_end = NULL;  // the game can start again
 
   g_renderer_funcs.Destroy();
 
+#ifdef ZELDA3_MAC_APP
+  if (g_start_again)
+    return 0;  // the next run takes the window
+#endif
   SDL_DestroyWindow(window);
   SDL_Quit();
   //SaveConfigFile();

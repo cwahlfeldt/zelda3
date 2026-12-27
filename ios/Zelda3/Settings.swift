@@ -177,6 +177,12 @@ private struct SettingsScreen: View {
                                 Text("3D Look")
                                 Text("The world leans back like a small model on a table, with shadows and soft edges. Hearts, text and menus stay flat and sharp.")
                             }
+                            #if !os(tvOS)  // an Apple TV shows 60
+                            Toggle(isOn: Binding(get: { store.smooth }, set: { store.smooth = $0 })) {
+                                Text("120 Frames a Second")
+                                Text("Everything moves in twice as many steps on a screen with ProMotion. The game keeps its normal speed. It uses more battery.")
+                            }
+                            #endif
                         }
                     }
                     Section {
@@ -257,6 +263,9 @@ private struct SettingsList: View {
 
     private static func shows(_ setting: Setting) -> Bool {
         guard !unused.contains(setting.id) else { return false }
+        #if os(tvOS)
+        if setting.key == "FrameRate" { return false }  // an Apple TV shows 60
+        #endif
         switch setting.kind {
         case .toggle, .choice, .percent, .aspectRatio: return true
         default: return false

@@ -1,8 +1,8 @@
 # zelda3: Definitive Version
 
-This is a fork of [snesrev/zelda3](https://github.com/snesrev/zelda3), the C port of the SNES game *A Link to the Past*. It adds a native Mac launcher, an app for the iPhone, the iPad, and the Apple TV, and a set of optional modern features. With every new feature off, the game plays exactly like the original.
+This is a fork of [snesrev/zelda3](https://github.com/snesrev/zelda3), the C port of the SNES game *A Link to the Past*. It adds a native Mac app, an app for the iPhone, the iPad, and the Apple TV, and a set of optional modern features. With every new feature off, the game plays exactly like the original.
 
-![The launcher's Settings: Modern, Classic widescreen, Classic, or your own mix](docs/images/launcher-styles.png)
+![The settings: Modern, Classic widescreen, Classic, or your own mix](docs/images/launcher-styles.png)
 
 https://github.com/user-attachments/assets/054a38ed-222d-4b50-8dcd-a35621f9ffba
 
@@ -30,7 +30,7 @@ If you like this fork, please give [the original](https://github.com/snesrev/zel
 
 ## Features
 
-The launcher has three styles. **Modern** turns the features on, except a few choices such as "Show all secrets on the map". **Classic widescreen** is the original game on a wide screen. **Classic** is the original game in 4:3. You can also turn each feature on or off by itself.
+The settings have three styles. **Modern** turns the features on, except a few choices such as "Show all secrets on the map". **Classic widescreen** is the original game on a wide screen. **Classic** is the original game in 4:3. You can also turn each feature on or off by itself.
 
 **The screen**
 
@@ -39,6 +39,7 @@ The launcher has three styles. **Modern** turns the features on, except a few ch
 - A seamless overworld: Link walks from one area to the next with no stop. Doors between dungeon rooms do not stop the game either, when zoom out is on.
 - A HUD that hides until something on it changes.
 - A 3D look: the world leans back like a small model on a table, with shadows and soft edges. The hearts and the text stay flat and sharp.
+- 120 frames a second on a 120 Hz screen, at the game's normal speed.
 
 **Maps and menus**
 
@@ -65,7 +66,7 @@ Each feature, its key, and its limits are in [docs/modern-features.md](docs/mode
 
 ## What you need
 
-- Your own copy of the US version of the game as a file (`.sfc` or `.smc`). Its SHA-1 is `6D4F10A8B10E10DBE624CB23CF03B88BB8252973`. The launcher checks it.
+- Your own copy of the US version of the game as a file (`.sfc` or `.smc`). Its SHA-1 is `6D4F10A8B10E10DBE624CB23CF03B88BB8252973`. The app checks it.
 - For the Mac app: macOS 15 or later. For the iPhone, the iPad, and the Apple TV: iOS 27, iPadOS 27, or tvOS 27, and a Mac with Xcode 27 to build the app.
 
 The game reads its levels, pictures, and sounds out of your file once and keeps them on your device. After that it does not need the file.
@@ -73,9 +74,11 @@ The game reads its levels, pictures, and sounds out of your file once and keeps 
 ## Install on the Mac
 
 1. Download the zip from the Releases page and open it.
-2. Move `Zelda3 Launcher.app` to your Applications folder and open it.
+2. Move `Zelda3.app` to your Applications folder and open it.
 3. macOS blocks the app, because this version is not notarized by Apple. If you trust this project, follow [Apple's steps](https://support.apple.com/102445): open System Settings, Privacy & Security, scroll down, and click **Open Anyway**. If you do not want to do that, build the app yourself (below).
-4. Click **Set Up**, choose your ROM, and click **Play**.
+4. Choose your ROM. The app asks only this once, and then it opens straight into the game.
+
+While you play, press Cmd+comma for the settings. The game waits, and goes on where it was.
 
 The app keeps the game's files, your settings, and your saves in `~/Library/Application Support/Zelda3`.
 
@@ -98,14 +101,16 @@ The Command Line Tools alone are not enough. The scripts download the SDL2 sourc
 git clone https://github.com/codercotton/zelda3.git
 cd zelda3
 launcher/build-app.sh --adhoc
-open "launcher/build/Zelda3 Launcher.app"
+open launcher/build/Zelda3.app
 ```
 
-To install it, copy `Zelda3 Launcher.app` to your Applications folder. A build with `--adhoc` runs on the Mac that built it and has no iCloud.
+To install it, copy `Zelda3.app` to your Applications folder. A build with `--adhoc` runs on the Mac that built it, and its sprites and music do not sync with iCloud.
+
+With `--rom <your ROM>` the script puts your ROM in the app, so it never asks for one. Such an app is for you only: do not give it to anybody.
 
 ### The Android app
 
-It is new, and tested in the emulator only. `tools/android/build.sh` builds it: see [docs/android-build.md](docs/android-build.md).
+It is new, and tested mostly in the emulator. `tools/android/build.sh` builds it: see [docs/android-build.md](docs/android-build.md).
 
 ### The iPhone, iPad, and Apple TV app
 
@@ -140,7 +145,7 @@ The commands to do this with no Xcode window are in [docs/ipad-build.md](docs/ip
 
 You can play with a keyboard, a controller, or the on-screen buttons. The on-screen buttons show by themselves on an iPhone with no controller. On an iPad you turn them on: touch the screen, tap the gear, and set **On-Screen Controls**.
 
-### Only the game, with no launcher
+### Only the game, with no app
 
 You need SDL2 (`brew install sdl2`). Put your ROM in this folder as `zelda3.sfc` first.
 
@@ -165,7 +170,7 @@ Upstream's steps are in [BUILDING.md](BUILDING.md).
 
 ## Controls
 
-These are the default keys. You can change the keys and the controller buttons in the launcher, under Settings, Advanced.
+These are the default keys. You can change the keys and the controller buttons in the settings, under Advanced.
 
 | Button | Key | Button | Key |
 | --- | --- | --- | --- |
@@ -203,7 +208,7 @@ The rest is in the `[KeyMap]` part of `zelda3.ini`.
 
 `tools/tests/run.sh` builds the game and plays it with no window. It compares 72 pictures with the upstream game, compares the RAM with your ROM's own code, and checks rumble, landings, dungeon doors, the seamless overworld, the lock-on, the horse, and the maps. It needs your ROM and takes about a minute and a half. See [tools/tests/README.md](tools/tests/README.md).
 
-The launcher's own tests need no ROM: `cd launcher && swift test`.
+The app's own tests need no ROM: `cd launcher && swift test`.
 
 ## Extend it with your own agent
 
@@ -213,7 +218,7 @@ The repo is ready for coding agents. [CLAUDE.md](CLAUDE.md) tells an agent how t
 2. Run `tools/tests/run.sh` once. It must end with "All checks passed." before you change anything.
 3. Start your agent in the folder and ask for one feature. For example:
 
-   > Read CLAUDE.md. Add a setting that makes Link's boomerang fly farther. Put it behind its own key in `zelda3.ini`, off by default, and add it to the launcher. Write a check first that plays the game with `tools/headless.c` and fails. Then write the code until the check passes. Run `tools/tests/run.sh` and the launcher's tests at the end.
+   > Read CLAUDE.md. Add a setting that makes Link's boomerang fly farther. Put it behind its own key in `zelda3.ini`, off by default, and add it to the settings. Write a check first that plays the game with `tools/headless.c` and fails. Then write the code until the check passes. Run `tools/tests/run.sh` and the launcher's tests at the end.
 
 4. Let the agent see the game. The headless runner takes a list of button presses, saves pictures, and prints Link's place and any byte of the game's memory. The top of [tools/headless.c](tools/headless.c) lists its options.
 5. Play it yourself before you keep it. The checks do not tell you if a feature is fun.

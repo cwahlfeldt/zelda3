@@ -149,6 +149,11 @@ public enum SettingsSchema {
             Choice("OpenGL", "OpenGL"),
             Choice("OpenGL ES", "OpenGL ES"),
         ]), help: "Shaders need OpenGL."),
+        Setting(.graphics, "FrameRate", "Frame rate", group: "Rendering", .choice([
+            Choice("60", "60 frames a second"),
+            Choice("120", "120 frames a second"),
+        ]), help: "120 draws a picture between every two frames, on a screen of 120 Hz or more. The game keeps its speed. Needs the optimized renderer, and no shader or the 3D look.",
+                builtInDefault: "60"),
         Setting(.graphics, "LinearFiltering", "Linear filtering", group: "Rendering", .toggle(),
                 help: "Smooths pixels. Works with SDL and OpenGL."),
         Setting(.graphics, "Shader", "Shader", group: "Rendering", .file(extensions: ["glsl", "glslp"]),

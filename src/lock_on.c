@@ -16,6 +16,7 @@
 #include "features.h"
 #include "modern.h"
 #include "sprite.h"
+#include "between.h"
 #include "snes/ppu.h"
 
 enum {
@@ -174,8 +175,10 @@ void LockOn_Draw(OverlayCtx *ctx) {
   int k = LockOn_Target();
   if (k < 0)
     return;
-  int cx, cy;
+  int cx, cy, between_x, between_y;
   Zoom_ScreenOrigin(&cx, &cy);
+  Between_ObjectOffset(kObj_Sprite + k, &between_x, &between_y);
+  cx += between_x, cy += between_y;
   cx += (int16)(LockOn_SpriteX(k) - BG2HOFS_copy2);
   cy += (int16)(LockOn_SpriteY(k) - BG2VOFS_copy2) - sprite_z[k];
   static const uint8 kPulse[4] = { 0, 1, 2, 1 };

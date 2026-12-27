@@ -51,14 +51,12 @@ private struct CompanionPageRow: View {
 
     var body: some View {
         if let port = Int(store.value(setting)), port > 0, let url = URL(string: "http://127.0.0.1:\(port)/") {
-            let playing = model.runner.activity == .playing
             LabeledContent {
-                Button("Open Live Page") { NSWorkspace.shared.open(url) }
-                    .disabled(!playing)
+                Button("Open Live Page") { model.openPage(url) }
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(url.absoluteString).textSelection(.enabled)
-                    Text(playing ? "The game serves it now." : "Start the game, then open it.")
+                    Text("The game serves it while it runs, so the button closes the settings.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }

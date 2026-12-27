@@ -23,3 +23,13 @@ extension SettingsStore {
         [(Self.output, "OpenGL"), (Self.shader, Self.dioramaShader)]
     }
 }
+
+/// 120 pictures a second (`src/between.c`): the switch beside the 3D look. It is not part of a style.
+extension SettingsStore {
+    static let frameRate = SettingsSchema.setting(.graphics, "FrameRate")
+
+    public var smooth: Bool {
+        get { value(Self.frameRate) == "120" }
+        set { set(Self.frameRate, to: newValue ? "120" : "60") }
+    }
+}

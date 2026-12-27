@@ -1,30 +1,28 @@
+import AppKit
 import LauncherCore
 import SwiftUI
 
-/// The Advanced Settings window: every setting, plus the game files and output.
-struct AdvancedView: View {
+/// The window of the settings: the basic settings, or the advanced ones in their place.
+struct SettingsRoot: View {
+    static let basicSize = NSSize(width: 600, height: 640)
+    static let advancedSize = NSSize(width: 940, height: 700)
     @Environment(AppModel.self) private var model
 
     var body: some View {
         Group {
-            if let store = model.store {
-                AdvancedSplitView().environment(store)
-            } else {
-                ContentUnavailableView {
-                    Label("Find your zelda3 folder", systemImage: "folder.badge.questionmark")
-                } description: {
-                    Text("Choose the folder where you cloned zelda3. It holds zelda3.ini.")
-                } actions: {
-                    Button("Choose Folder…") { model.chooseFolder() }
-                        .buttonStyle(.borderedProminent)
-                }
-            }
+            if model.advancedPane == nil { BasicSettingsView().navigationTitle("Settings") } else { AdvancedView() }
         }
-        .frame(minWidth: 780, minHeight: 540)
+        .onChange(of: model.advancedPane == nil) { _, basic in
+            guard let window = NSApp.windows.first(where: { $0 is PanelWindow && $0.isVisible }) else { return }
+            let (size, old) = (basic ? Self.basicSize : Self.advancedSize, window.frame)
+            window.setContentSize(size)
+            window.setFrameOrigin(NSPoint(x: old.midX - window.frame.width / 2, y: old.midY - window.frame.height / 2))
+        }
     }
 }
 
-private struct AdvancedSplitView: View {
+/// The advanced settings: every setting, plus the game's files.
+private struct AdvancedView: View {
     @Environment(AppModel.self) private var model
     @Environment(SettingsStore.self) private var store
 
@@ -45,51 +43,32 @@ private struct AdvancedSplitView: View {
                     }
                 }
                 Section("Game") {
-                    Label("Files and Output", systemImage: "folder").tag(AdvancedPane.game)
+                    Label("Files", systemImage: "folder").tag(AdvancedPane.files)
                 }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
         } detail: {
             switch model.advancedPane {
-            case .game:
-                GameStatusView()
+            case .files:
+                FilesView()
             case .settings(let section):
                 SettingsPane(section: section).id(section)
             case .modern:
                 ModernPane()
+            case nil:
+                EmptyView()
             }
         }
         .toolbar {
-            ToolbarItem(placement: .primaryAction) { PlayStopButton() }
-        }
-    }
-}
-
-struct PlayStopButton: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        switch model.runner.activity {
-        case .idle:
-            Button { model.play() } label: {
-                Label("Play", systemImage: "play.fill")
+            ToolbarItem(placement: .navigation) {
+                Button { model.advancedPane = nil } label: { Label("Basic Settings", systemImage: "chevron.left") }
+                    .help("Back to the basic settings")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.green)
-            .disabled(!model.canPlay)
-            .help(model.canPlay ? "Start zelda3 with these settings (⌘R)" : "Set up the game first")
-        case .playing:
-            Button { model.runner.stop() } label: {
-                Label("Stop", systemImage: "stop.fill")
-            }
-            .buttonStyle(.bordered)
-            .help("Quit zelda3 (autosave still runs)")
-        case .building:
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Building…").foregroundStyle(.secondary)
-                Button("Stop") { model.runner.stop() }
+            ToolbarItem(placement: .primaryAction) {
+                Button("Done") { model.close() }
+                    .help("Close the settings and go on with the game (Esc)")
             }
         }
+        .frame(minWidth: 780, minHeight: 540)
     }
 }

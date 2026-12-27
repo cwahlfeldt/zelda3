@@ -1,14 +1,12 @@
 import LauncherCore
 import SwiftUI
 
-/// The Settings sheet: the style (Modern, Classic widescreen, Classic or Custom), the 3D look,
-/// music, Link's look and the controls.
-/// Full screen is on from the first-launch setup; the Advanced window changes it. Advanced opens every setting; a change there to a setting a style manages makes
-/// the style Custom.
+/// The basic settings: the style (Modern, Classic widescreen, Classic or Custom), the 3D look,
+/// music, Link's look and the controls. Advanced opens every setting; a change there to a setting
+/// a style manages makes the style Custom.
 struct BasicSettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(SettingsStore.self) private var store
-    @Environment(\.openWindow) private var openWindow
     private let music = CloudMusic.shared
     private let sprites = CloudSprites.shared
 
@@ -26,7 +24,7 @@ struct BasicSettingsView: View {
                              summary: current == nil
                                 ? "Your own mix of settings. Change them in Advanced, or choose a style above to start again from it."
                                 : "Change any setting in Advanced to make your own mix.",
-                             isSelected: current == nil) { openAdvanced(.modern) }
+                             isSelected: current == nil) { model.advancedPane = .modern }
                 }
                 Section("Picture") {
                     Toggle(isOn: Binding(get: { store.diorama }, set: { store.diorama = $0 })) {
@@ -34,6 +32,10 @@ struct BasicSettingsView: View {
                         Text("The world leans back like a small model on a table, with shadows and soft edges. Hearts, text and menus stay flat and sharp. Works with every style.")
                     }
                     .disabled(!store.hasDiorama && !store.diorama)
+                    Toggle(isOn: Binding(get: { store.smooth }, set: { store.smooth = $0 })) {
+                        Text("120 frames a second")
+                        Text("Everything moves in twice as many steps on a 120 Hz screen, such as a MacBook Pro's. The game keeps its normal speed. It uses more power.")
+                    }
                 }
                 Section("Music") {
                     Toggle(isOn: Binding(get: { store.musicMode != nil }, set: { music.turn($0, in: store) })) {
@@ -68,8 +70,8 @@ struct BasicSettingsView: View {
                 Section("Controls") {
                     LabeledContent("Keys and buttons") {
                         HStack {
-                            Button("Keyboard…") { openAdvanced(.settings(.keyMap)) }
-                            Button("Gamepad…") { openAdvanced(.settings(.gamepadMap)) }
+                            Button("Keyboard…") { model.advancedPane = .settings(.keyMap) }
+                            Button("Gamepad…") { model.advancedPane = .settings(.gamepadMap) }
                         }
                     }
                 }
@@ -78,24 +80,16 @@ struct BasicSettingsView: View {
 
             Divider()
             HStack {
-                Button("Advanced…") { openAdvanced(.modern) }
+                Button("Advanced…") { model.advancedPane = .modern }
                     .help("Every setting: the features one by one, window, rendering, sound, keys and gamepad")
                 Spacer()
-                if model.runner.activity == .playing {
-                    Text("Changes apply the next time you play.").foregroundStyle(.secondary)
-                }
-                Button("Done") { model.sheet = nil }
+                Text("The game waits, and goes on where it was.").foregroundStyle(.secondary)
+                Button("Done") { model.close() }
                     .keyboardShortcut(.defaultAction)
             }
             .padding(16)
         }
-        .frame(width: 580, height: 560)
-    }
-
-    private func openAdvanced(_ pane: AdvancedPane) {
-        model.advancedPane = pane
-        model.sheet = nil
-        openWindow(id: "advanced")
+        .frame(minWidth: 580, minHeight: 480)
     }
 }
 

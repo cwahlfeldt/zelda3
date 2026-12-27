@@ -15,6 +15,7 @@
 #include "modern_slot.h"
 #include "hud.h"
 #include "config.h"
+#include "between.h"
 
 bool Modern_HoldsGameLoop() {
   if (DetailedMap_HoldsGame())
@@ -146,6 +147,12 @@ void ModernOverlay_Draw(uint8 *pixels, int pitch, int width, int height, int sca
     ItemBar_ResetDrawing();
 }
 
+void ModernOverlay_DrawMarks(uint8 *pixels, int pitch, int width, int height) {
+  OverlayCtx ctx = { pixels, pitch, width, height, 1, 0, width };
+  if (enhanced_features1 != 0)
+    LockOn_Draw(&ctx);
+}
+
 static inline uint32 BlendPixel(uint32 dst, uint32 src, int alpha) {
   if (alpha >= 256)
     return src;
@@ -250,8 +257,8 @@ static void Zoom_ViewAt(float percent, int *side, int *top) {
     return;
   int t = IntMin((int)((224 * percent / 100 - 224) / 2), kPpuExtraTopMax);
   int height = 224 + 2 * t;
-  // The same shape as the normal screen.
-  int s = ((256 + 2 * g_zoom.native_side) * height / g_zoom.native_height - 256) / 2;
+  // The same shape as the normal screen, or as a wider display.
+  int s = ((256 + 2 * g_zoom.view_side) * height / g_zoom.native_height - 256) / 2;
   *side = IntMin(s, kPpuViewSideMax);
   *top = t;
 }
@@ -261,8 +268,9 @@ static void Zoom_SetPercent(float percent) {
   g_zoom.bottom = g_zoom.top;
 }
 
-void Zoom_Setup(int native_side, int native_height, int percent) {
+void Zoom_Setup(int native_side, int view_side, int native_height, int percent) {
   g_zoom.native_side = native_side;
+  g_zoom.view_side = view_side;
   g_zoom.native_height = native_height;
   g_zoom_home = g_zoom_target = IntMax(percent, 100);
   g_zoom_now = g_zoom_target;
@@ -1002,6 +1010,10 @@ void Zoom_ConfigureOutside(bool zoom) {
   ppu->outsideFront = Zoom_FrontOutside;
 }
 
+void Zoom_MoveOutside(int x, int y) {
+  g_zoom_out.cam_x += x, g_zoom_out.cam_y += y;
+}
+
 // Whether the frame shows room |to| from room |from| and the other way round, so a door
 // between them can change rooms with no scroll: lit rooms of one dungeon floor, with the same
 // BG graphics and palette (Zoom_QuadrantShows, ZoomPic_Get). Called when the game has the
@@ -1026,6 +1038,7 @@ void Zoom_ScreenOrigin(int *x, int *y) {
 }
 
 void Zoom_OnStateLoaded(void) {
+  Between_Forget();
   g_zoom_room.on = false;
   for (int i = 0; i < kZoomPics; i++)
     g_zoom_pics[i].used = false;
@@ -1070,19 +1083,22 @@ void ZoomOam_Near(int first, int count, int x, int y) {
 }
 
 void ZoomOam_BeforeObject(void) {
-  g_zoom_oam_saved = Zoom_Active();
+  g_zoom_oam_saved = Zoom_Active() || Between_IsOn();
   if (g_zoom_oam_saved)
     memcpy(g_zoom_oam_before, oam_buf, sizeof(g_zoom_oam_before));
 }
 
-void ZoomOam_AfterObject(int x, int y) {
+void ZoomOam_AfterObject(int owner, int x, int y) {
   if (!g_zoom_oam_saved)
     return;
   g_zoom_oam_saved = false;
+  bool zoom = Zoom_Active();
   const uint32 *now = (const uint32 *)oam_buf, *before = (const uint32 *)g_zoom_oam_before;
   for (int i = 0; i < 128; i++) {
     ZoomOamPos *p = &g_zoom_oam[i];
-    if (now[i] != before[i] && !(p->mode == 1 && p->x8 == oam_buf[i].x && p->y8 == oam_buf[i].y))
+    if (now[i] != before[i])
+      Between_SetOwner(i, owner);
+    if (zoom && now[i] != before[i] && !(p->mode == 1 && p->x8 == oam_buf[i].x && p->y8 == oam_buf[i].y))
       p->x = x, p->y = y, p->x8 = oam_buf[i].x, p->y8 = oam_buf[i].y, p->mode = 2;
   }
 }

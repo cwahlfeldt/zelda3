@@ -34,6 +34,7 @@ typedef struct GlslUniforms {
   GlslTextureUniform PassPrev[kGlslMaxPasses];
   int Texture[kGlslMaxTextures];
   int WorldTexture, HasWorld;
+  int IsBetween, GroundShift;
 } GlslUniforms;
 
 typedef struct GlslPass {
@@ -94,6 +95,10 @@ typedef struct GlslShader {
   // large as the frame. world_texture is 0 in a frame with none; HasWorld is then 0.
   bool wants_world;
   uint world_texture;
+  // Ours: a shader with the uniform IsBetween can draw the in-between pictures (src/between.h):
+  // is_between is set for one of them, with the shift of its ground.
+  bool knows_between, is_between;
+  float ground_shift[2];
 } GlslShader;
 
 GlslShader *GlslShader_CreateFromFile(const char *filename, bool opengl_es);

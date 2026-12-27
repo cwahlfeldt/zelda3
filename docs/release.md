@@ -65,22 +65,22 @@ Remove an old `build/sdl2` first. Its SDL2 can still have the folder names of yo
 
 ```sh
 rm -rf build/sdl2
-launcher/build-app.sh --adhoc
+launcher/build-app.sh --adhoc   # never with --rom: that puts your ROM in the app
 mkdir -p build/release
-ditto -c -k --keepParent "launcher/build/Zelda3 Launcher.app" build/release/Zelda3-Launcher-$V-macOS.zip
+ditto -c -k --keepParent "launcher/build/Zelda3.app" build/release/Zelda3-$V-macOS.zip
 (cd build/release && shasum -a 256 *.zip | tee SHA256SUMS.txt)
 ```
 
 Look inside the app before you give it to anyone:
 
 ```sh
-app="launcher/build/Zelda3 Launcher.app"
+app="launcher/build/Zelda3.app"
 find "$app" -type f
 grep -r -l -a -E '/Users/|/private/tmp' "$app"
 codesign -dv "$app"
 ```
 
-- `find` lists six files: `Info.plist`, `CodeResources`, the program, `AppIcon.icns`, `LICENSE.txt` and `zelda3.ini`. There must be no `zelda3.sfc`, no `zelda3_assets.dat`, no `.sav` and no `embedded.provisionprofile`.
+- `find` lists nine files: `Info.plist`, `CodeResources`, the program, `AppIcon.icns`, `LICENSE.txt`, `zelda3.ini` and the three files in `shaders`. There must be no `zelda3.sfc`, no `zelda3_assets.dat`, no `.sav` and no `embedded.provisionprofile`.
 - `grep` prints nothing. Do not use `strings -a` for this: it leaves out the load commands and the symbol table.
 - `codesign` says `Signature=adhoc` and `TeamIdentifier=not set`.
 
@@ -88,8 +88,8 @@ Then test it as a new player does. Unzip it in another folder and give it an emp
 
 ```sh
 t=$(mktemp -d)
-ditto -x -k build/release/Zelda3-Launcher-$V-macOS.zip "$t"
-"$t/Zelda3 Launcher.app/Contents/MacOS/Zelda3Launcher" --data-folder "$t/data"
+ditto -x -k build/release/Zelda3-$V-macOS.zip "$t"
+"$t/Zelda3.app/Contents/MacOS/Zelda3Launcher" --data-folder "$t/data"
 ```
 
 ### Which files can go on GitHub
@@ -106,7 +106,7 @@ ditto -x -k build/release/Zelda3-Launcher-$V-macOS.zip "$t"
 
 1. macOS says that it cannot check the app for malicious software, and does not open it.
 2. The player can use Apple's own way: System Settings, Privacy & Security, **Open Anyway** (<https://support.apple.com/102445>). Do not tell people to do anything else to get past this, such as terminal commands.
-3. The app works, with one difference: no iCloud. Saves, sprites and music do not sync, because iCloud needs the entitlement of a developer account. The launcher says so in Settings.
+3. The app works, with one difference: no CloudKit, which needs the entitlement of a developer account. Sprites and music do not sync, and nothing goes to an Apple TV.
 
 ### Developer ID and notarization (when you want it)
 
@@ -114,10 +114,10 @@ You need a "Developer ID Application" certificate and a stored `notarytool` logi
 
 ```sh
 codesign --force --options runtime --timestamp --sign "Developer ID Application: <name> (<team>)" "$app"
-ditto -c -k --keepParent "$app" build/release/Zelda3-Launcher-$V-macOS.zip
-xcrun notarytool submit build/release/Zelda3-Launcher-$V-macOS.zip --keychain-profile <profile> --wait
+ditto -c -k --keepParent "$app" build/release/Zelda3-$V-macOS.zip
+xcrun notarytool submit build/release/Zelda3-$V-macOS.zip --keychain-profile <profile> --wait
 xcrun stapler staple "$app"
-ditto -c -k --keepParent "$app" build/release/Zelda3-Launcher-$V-macOS.zip
+ditto -c -k --keepParent "$app" build/release/Zelda3-$V-macOS.zip
 (cd build/release && shasum -a 256 *.zip | tee SHA256SUMS.txt)
 spctl -a -vv "$app"
 ```
@@ -134,7 +134,7 @@ cd ../zelda3-public
 export GIT_AUTHOR_NAME="<public name>" GIT_AUTHOR_EMAIL="<id>+<login>@users.noreply.github.com"
 export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
 git merge --squash release-prep
-git commit -m "Definitive Version $V: a Mac launcher, an iPhone, iPad, and Apple TV app, and optional modern features"
+git commit -m "Definitive Version $V: a Mac app, an iPhone, iPad, and Apple TV app, and optional modern features"
 git diff --stat release-prep
 git log -1 --format='%an <%ae>, %cn <%ce>%n%B'
 ```
@@ -182,7 +182,7 @@ Make the release:
 
 ```sh
 gh release create v$V --repo $REPO --title "Version $V" --notes-file notes.md \
-  ../zelda3-release/build/release/Zelda3-Launcher-$V-macOS.zip ../zelda3-release/build/release/SHA256SUMS.txt
+  ../zelda3-release/build/release/Zelda3-$V-macOS.zip ../zelda3-release/build/release/SHA256SUMS.txt
 ```
 
 The notes need five things: what is new, "bring your own ROM", the first start on macOS (the link to Apple's page), what is not tested, and the thanks to snesrev.

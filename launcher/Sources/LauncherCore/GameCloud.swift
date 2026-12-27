@@ -161,10 +161,13 @@ public enum GameCloud {
 
     /// The player's own database, or nil with no iCloud account or no CloudKit in the build.
     static func database() async throws -> CKDatabase? {
-        guard entitled else { return nil }
+        guard entitled, !isOff else { return nil }
         let container = CKContainer(identifier: "iCloud.com.tenneytech.zelda3")
         return try await container.accountStatus() == .available ? container.privateCloudDatabase : nil
     }
+
+    /// A test run of the Mac app sets this once at its start, to stay away from the player's iCloud.
+    nonisolated(unsafe) public static var isOff = false
 
     /// CloudKit ends a program that has no CloudKit entitlement: an ad-hoc build of the Mac
     /// app, or `swift test`. Xcode always signs the iPad app and the Apple TV app with it.

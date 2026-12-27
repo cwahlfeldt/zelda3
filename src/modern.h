@@ -29,6 +29,9 @@ int ModernHud_Slide();
 // 32-bit XRGB frame buffer, |width| and |height| are in SNES pixels and each
 // SNES pixel is |scale| x |scale| buffer pixels.
 void ModernOverlay_Draw(uint8 *pixels, int pitch, int width, int height, int scale);
+// The part of it that belongs to the world (the marks around an enemy), for an in-between
+// picture (src/between.c). It changes no animation.
+void ModernOverlay_DrawMarks(uint8 *pixels, int pitch, int width, int height);
 
 // Drawing helpers for the overlay. Coordinates are in SNES pixels.
 typedef struct OverlayCtx {

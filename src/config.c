@@ -382,6 +382,9 @@ static bool HandleIniConfig(int section, const char *key, char *value) {
                                StringEqualsNoCase(value, "OpenGL ES") ? kOutputMethod_OpenGL_ES :
                                                                         kOutputMethod_SDL;
       return true;
+    } else if (StringEqualsNoCase(key, "FrameRate")) {
+      g_config.frame_rate = atoi(value) >= 120 ? 120 : 60;
+      return true;
     } else if (StringEqualsNoCase(key, "LinearFiltering")) {
       return ParseBool(value, &g_config.linear_filtering);
     } else if (StringEqualsNoCase(key, "NoSpriteLimits")) {

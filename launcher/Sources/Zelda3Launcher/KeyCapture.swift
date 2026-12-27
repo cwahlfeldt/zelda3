@@ -11,7 +11,8 @@ import Observation
 /// - A modifier key on its own records when it is released, so it can still
 ///   start a combination (Select is Right Shift by default).
 /// - Escape cancels.
-/// - A controller button records only while `readPads` runs.
+/// - A controller button records only while `readPads` runs. The game stands still then, and does
+///   not get the press.
 @MainActor @Observable
 final class KeyCapture {
     private(set) var activeID: String?
@@ -20,16 +21,12 @@ final class KeyCapture {
     @ObservationIgnored private var pendingModifier: String?
     /// The binding wants a controller button, not a key.
     private var wantsPad = false
-    /// Nil until the controllers are open.
-    private var padFound: Bool?
+    private var padFound = false
     private var stickMoved = false
-    /// One reader has the controllers at a time.
-    private static let padQueue = DispatchQueue(label: "controllers")
 
     /// What the binding that records shows.
     var prompt: String {
         if !wantsPad { return "Press a key…" }
-        guard let padFound else { return "Looking for a controller…" }
         if !padFound { return "No controller found" }
         return stickMoved ? "The left stick always moves Link" : "Press a button…"
     }
@@ -100,23 +97,17 @@ final class KeyCapture {
         }
     }
 
-    /// Reads the controllers until the task is cancelled. Not on the main thread: SDL2 takes
-    /// more than a second to open some controllers.
+    /// Reads the controllers until the task is cancelled.
     func readPads() async {
-        padFound = nil
-        let presses = AsyncStream<String?> { stream in
-            Self.padQueue.async {
-                GameMode_OpenPads()
-                while case .enqueued = stream.yield(GameMode_PadPress().map { String(cString: $0) }) {
-                    Thread.sleep(forTimeInterval: 1.0 / 60)
-                }
-                GameMode_ClosePads()
+        var last: String?
+        while !Task.isCancelled {
+            let button = GameMode_PadButton().map { String(cString: $0) }
+            defer { last = button }
+            if padFound != (button != nil) { padFound = button != nil }
+            if wantsPad, activeID != nil, let button, !button.isEmpty, last == "" {
+                if button == "Stick" { stickMoved = true } else { finish(button) }
             }
-        }
-        for await press in presses {
-            if padFound != (press != nil) { padFound = press != nil }
-            guard wantsPad, activeID != nil, let press, !press.isEmpty else { continue }
-            if press == "Stick" { stickMoved = true } else { finish(press) }
+            try? await Task.sleep(for: .milliseconds(16))
         }
     }
 

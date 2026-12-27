@@ -5,7 +5,7 @@ One switch, Orchestral Music, plays the recorded tracks of an MSU-1 music pack i
 ## For the player
 
 1. On the Mac, put the files of the pack in the game folder (`msu/alttp_msu-1.pcm`, and so on), as before.
-2. In Zelda3 Launcher, open Settings and turn on Orchestral music. Then turn on Share with iPad and Apple TV. The line below the switch names the size: a pack uses that much of the iCloud storage. Keep the launcher open until the line says that the tracks are in your iCloud.
+2. In Zelda3, open Settings and turn on Orchestral music. Then turn on Share with iPad and Apple TV. The line below the switch names the size: a pack uses that much of the iCloud storage. Keep the app open until the line says that the tracks are in your iCloud.
 3. On the iPad or the Apple TV, open Settings and turn on Orchestral Music. The tracks download while you play.
 
 Until a track is there, the game plays its own music. A track that arrives plays from the next change of the music, for example at a door.
@@ -28,7 +28,7 @@ Until a track is there, the game plays its own music. A track that arrives plays
 ## Test it
 
 - The logic: `swift test`, suite "Custom music".
-- The transfer, with the team-signed launcher, a scratch game folder and a zone of the test's own (never `Music`, which is the player's): `"launcher/build/Zelda3 Launcher.app/Contents/MacOS/Zelda3Launcher" --cloud-music on|off|share|unshare|look <game folder> <zone>` does what the switch does and prints the text below it. End with `--cloud-forget <zone>`.
+- The transfer, with the team-signed app, a scratch game folder and a zone of the test's own (never `Music`, which is the player's): `launcher/build/Zelda3.app/Contents/MacOS/Zelda3Launcher --cloud-music on|off|share|unshare|look <game folder> <zone>` does what the switch does and prints the text below it. End with `--cloud-forget <zone>`.
 
 ## Checked (2026-12-23)
 

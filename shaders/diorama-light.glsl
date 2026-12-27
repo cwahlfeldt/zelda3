@@ -27,6 +27,7 @@ precision highp float;
 precision highp int;
 uniform highp sampler2D WorldTexture;
 uniform int HasWorld;
+uniform int IsBetween;  // an in-between picture (key FrameRate, src/between.c)
 uniform float SHADOW;
 uniform float RELIEF;
 uniform float LIGHT;
@@ -53,16 +54,26 @@ float Luma(vec4 c) {
   return dot(c.rgb, vec3(0.299, 0.587, 0.114));
 }
 
+// In an in-between picture the tag of a sprite pixel has two flags in place of the priority: 64
+// is half a pixel to the left and 32 half a pixel up (kPpuHalfX in snes/ppu.h).
+int Halves(ivec2 p) {
+  return int(World(p).a * 255.0 + 0.5) & 96;
+}
+
 // The shadow of the characters. Each one is a cutout that stands on its lowest pixel, and the
 // light comes from the top left. The point of the cutout that is h pixels high puts its shadow
 // 0.6 h to the right of its foot and 0.3 h below it. So look for a point and its foot, for
 // each height. Small things and what hangs beside a body (an arm, a sword) have no foot.
-float CastShadow(ivec2 p) {
+// |halves| gets the flags of the character, since its shadow moves with it.
+float CastShadow(ivec2 p, out int halves) {
+  halves = 0;
   for (int h = 1; h <= 28; h++) {
     ivec2 foot = p - ivec2(vec2(0.6, 0.3) * float(h) + 0.5);
     if (IsSprite(foot) && IsSprite(foot - ivec2(0, h)) && IsSprite(foot - ivec2(0, 5)) &&
-        !IsSprite(foot + ivec2(0, 2)) && !IsSprite(foot + ivec2(-4, 4)) && !IsSprite(foot + ivec2(4, 4)))
+        !IsSprite(foot + ivec2(0, 2)) && !IsSprite(foot + ivec2(-4, 4)) && !IsSprite(foot + ivec2(4, 4))) {
+      halves = Halves(foot);
       return 1.0 - 0.5 * float(h) / 28.0;
+    }
   }
   return 0.0;
 }
@@ -88,6 +99,7 @@ void main() {
   vec4 world = World(p);
   int kind = Kind(world);
   float light = 1.0 + mix(-LIGHT, LIGHT, uv.y);
+  int mark = kind == kSprite ? 128 | Halves(p) : 0;
 
   if (kind == kGround || kind == kOverhead) {
     // The ground has no depth of its own, so brightness stands in for it: a much darker pixel
@@ -96,10 +108,15 @@ void main() {
     float shine = Drop(here, p + 1);
     float shade = max(Drop(here, p - 1), 0.6 * Drop(here, p - 2)) * (1.0 - max(shine, Drop(here, p + 2)));
     light += RELIEF * (0.5 * shine - shade);
-    float shadow = kind == kGround ? max(CastShadow(p), EaveShadow(p)) : CastShadow(p);
-    light *= 1.0 - SHADOW * shadow;
+    int halves;
+    float figure = CastShadow(p, halves), eave = kind == kGround ? EaveShadow(p) : 0.0;
+    light *= 1.0 - SHADOW * max(figure, eave);
+    if (figure > eave)
+      mark = halves | int(figure * 31.0 + 0.5);
   }
-  FragColor = vec4(HasWorld != 0 ? world.rgb * light : world.rgb, 1.0);
+  // For pass 2 of an in-between picture: 128 is a sprite. Else the lower 5 bits are the shadow of a
+  // character on this pixel. Both have the character's flags.
+  FragColor = vec4(HasWorld != 0 ? world.rgb * light : world.rgb, IsBetween != 0 ? float(mark) / 255.0 : 1.0);
 }
 
 #endif

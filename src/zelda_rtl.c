@@ -15,6 +15,7 @@
 #include "modern.h"
 #include "seamless.h"
 #include "load_gfx.h"
+#include "between.h"
 ZeldaEnv g_zenv;
 uint8 g_ram[131072];
 
@@ -220,6 +221,49 @@ static void ConfigurePpuSideSpace() {
 enum { kZoomCutLines = 768 };
 static uint32 g_zoom_cut_buf[2][kPpuXPixels * kZoomCutLines];  // the frame, and the world picture
 
+static void DrawPpuLines(Ppu *ppu, bool zoom, int height, SimpleHdma hdma_chans[2]) {
+  for (int i = 0; i <= height; i++) {
+    if (i == 1) {
+      // The lines above the SNES screen draw with the state of its first line.
+      for (int line = 1 - ppu->extraTop; line <= 0; line++)
+        ppu_runTopLine(ppu, line);
+    }
+    if (i == 128 && irq_flag) {
+      zelda_ppu_write(BG3HOFS, selectfile_var8);
+      zelda_ppu_write(BG3HOFS, selectfile_var8 >> 8);
+      zelda_ppu_write(BG3VOFS, 0);
+      zelda_ppu_write(BG3VOFS, 0);
+      if (irq_flag & 0x80) {
+        irq_flag = 0;
+        zelda_snes_dummy_write(NMITIMEN, 0x81);
+      }
+    }
+    ppu_runLine(g_zenv.ppu, i);
+    // The lines below the SNES screen draw with the state of its last line. The HDMA tables
+    // end there (the iris table leaves x = 0 open after it).
+    if (i < 224 || !zoom) {
+      SimpleHdma_DoLine(&hdma_chans[0]);
+      SimpleHdma_DoLine(&hdma_chans[1]);
+    }
+  }
+}
+
+// What ZeldaDrawPpuFrame set up for the lines of the last frame, to draw them again.
+static struct {
+  bool zoom, cut;
+  int cut_x, cut_y;                 // the view's place in the bigger frame
+  int side, shift_x, top, height;   // of the frame that the PPU draws
+  uint32 render_flags;
+} g_ppu_frame;
+
+// Cuts the view out of the bigger frame. |plane| is 0 for the frame, 1 for the world picture.
+static void CutViewOut(int plane, uint8 *view, size_t view_pitch) {
+  int w = 256 + 2 * g_zoom.side, h = 224 + g_zoom.top + g_zoom.bottom;
+  const uint32 *src = g_zoom_cut_buf[plane] + g_ppu_frame.cut_y * kPpuXPixels + g_ppu_frame.cut_x;
+  for (int y = 0; y < h; y++)
+    memcpy(view + y * view_pitch, src + y * kPpuXPixels, w * sizeof(uint32));
+}
+
 float g_host_side_insets[2];
 
 void ZeldaDrawPpuFrame(uint8 *pixel_buffer, size_t pitch, uint32 render_flags) {
@@ -300,44 +344,48 @@ void ZeldaDrawPpuFrame(uint8 *pixel_buffer, size_t pitch, uint32 render_flags) {
   TitleSides_ConfigurePpu();
 
   int height = zoom ? 224 + ppu->extraBottomMax : render_flags & kPpuRenderFlags_Height240 ? 240 : 224;
-
-  for (int i = 0; i <= height; i++) {
-    if (i == 1) {
-      // The lines above the SNES screen draw with the state of its first line.
-      for (int line = 1 - ppu->extraTop; line <= 0; line++)
-        ppu_runTopLine(ppu, line);
-    }
-    if (i == 128 && irq_flag) {
-      zelda_ppu_write(BG3HOFS, selectfile_var8);
-      zelda_ppu_write(BG3HOFS, selectfile_var8 >> 8);
-      zelda_ppu_write(BG3VOFS, 0);
-      zelda_ppu_write(BG3VOFS, 0);
-      if (irq_flag & 0x80) {
-        irq_flag = 0;
-        zelda_snes_dummy_write(NMITIMEN, 0x81);
-      }
-    }
-    ppu_runLine(g_zenv.ppu, i);
-    // The lines below the SNES screen draw with the state of its last line. The HDMA tables
-    // end there (the iris table leaves x = 0 open after it).
-    if (i < 224 || !zoom) {
-      SimpleHdma_DoLine(&hdma_chans[0]);
-      SimpleHdma_DoLine(&hdma_chans[1]);
-    }
-  }
+  g_ppu_frame.zoom = zoom, g_ppu_frame.cut = cut;
+  g_ppu_frame.cut_x = cut_x, g_ppu_frame.cut_y = cut_y;
+  g_ppu_frame.side = side, g_ppu_frame.shift_x = shift_x;
+  g_ppu_frame.top = ppu->extraTop, g_ppu_frame.height = height;
+  g_ppu_frame.render_flags = render_flags;
+  DrawPpuLines(ppu, zoom, height, hdma_chans);
 
   if (cut) {
-    int w = 256 + 2 * g_zoom.side, h = 224 + g_zoom.top + g_zoom.bottom;
-    for (int y = 0; y < h; y++)
-      memcpy(view_buffer + y * view_pitch, pixel_buffer + (y + cut_y) * pitch + cut_x * sizeof(uint32), w * sizeof(uint32));
-    for (int y = 0; view_world && y < h; y++)
-      memcpy(view_buffer + view_world + y * view_pitch,
-             pixel_buffer + ppu->worldOffset + (y + cut_y) * pitch + cut_x * sizeof(uint32), w * sizeof(uint32));
+    CutViewOut(0, view_buffer, view_pitch);
+    if (view_world)
+      CutViewOut(1, view_buffer + view_world, view_pitch);
     ppu->worldOffset = view_world;
     // The frame is the view again, for what draws on it after the PPU.
     ppu->extraLeftRight = g_zoom.side;
     ppu->frameShiftX = left - cut_x - g_zoom.side;
   }
+}
+
+bool ZeldaBeginPpuFrameAgain(void) {
+  Ppu *ppu = g_zenv.ppu;
+  ppu->extraLeftRight = g_ppu_frame.side;
+  ppu->frameShiftX = g_ppu_frame.shift_x;
+  for (int i = 0; i < 2; i++) {
+    SimpleHdma hdma;
+    SimpleHdma_Init(&hdma, &g_zenv.dma->channel[6 + i]);
+    if (hdma.table && (hdma.ppu_addr < (uint8)WH0 || hdma.ppu_addr > (uint8)WH3))
+      return false;
+  }
+  return true;
+}
+
+void ZeldaDrawPpuFrameAgain(uint8 *pixel_buffer, size_t pitch) {
+  Ppu *ppu = g_zenv.ppu;
+  uint8 *dst = g_ppu_frame.cut ? (uint8 *)g_zoom_cut_buf[0] : pixel_buffer;
+  size_t dst_pitch = g_ppu_frame.cut ? kPpuXPixels * sizeof(uint32) : pitch;
+  PpuBeginDrawing(ppu, dst + g_ppu_frame.top * dst_pitch, dst_pitch, g_ppu_frame.render_flags);
+  SimpleHdma hdma_chans[2];
+  SimpleHdma_Init(&hdma_chans[0], &g_zenv.dma->channel[6]);
+  SimpleHdma_Init(&hdma_chans[1], &g_zenv.dma->channel[7]);
+  DrawPpuLines(ppu, g_ppu_frame.zoom, g_ppu_frame.height, hdma_chans);
+  if (g_ppu_frame.cut)
+    CutViewOut(0, pixel_buffer, pitch);
 }
 
 void HdmaSetup(uint32 addr6, uint32 addr7, uint8 transfer_unit, uint8 reg6, uint8 reg7, uint8 indirect_bank) {
@@ -391,6 +439,7 @@ static void ZeldaRunGameLoop() {
   ClearOamBuffer();
   Seamless_OnOamCleared();
   ZoomOam_Clear();
+  Between_ClearObjects();
   Module_MainRouting();
   if (enhanced_features1)
     Modern_AfterFrame();

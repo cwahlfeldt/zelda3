@@ -34,6 +34,7 @@
 #include "misc.h"
 #include "snes/ppu.h"
 #include "horse_art.h"
+#include "between.h"
 
 // Her name: letters only. The call tile shows it in capitals, the message as it is here.
 #define kHorse_Name "Rhiannon"
@@ -915,6 +916,8 @@ void Horse_ConfigurePpu(void) {
   int x = (int16)(g_horse.x - BG2HOFS_copy2) + 8 - seat_x2 / 2;
   int ground_y = (int16)(g_horse.y - BG2VOFS_copy2) + 24 - kHorse_SeatAbove - v->seat_y + v->h;
   int y = ground_y - v->h - Horse_LeapHeight();
+  Between_PlaceObject(kObj_Horse, g_horse.dir, (int16)(g_horse.x - BG2HOFS_copy2), (int16)(g_horse.y - BG2VOFS_copy2),
+                      Horse_LeapHeight());
   // With Link in the saddle, the part above it draws behind him and the rest over him.
   // On foot, she draws over him when he is behind her.
   int split = g_horse.rise ? v->seat_y - lift : (int)link_y_coord < g_horse.y ? 0 : v->h;

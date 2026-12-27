@@ -36,13 +36,13 @@ Dates within 1 second count as the same date, because a copy does not always kee
 
 Each sync is a whole sync (`SaveSync.runAll`): iCloud Drive, then CloudKit, then iCloud Drive once more when CloudKit brought a file.
 
-The Mac launcher (`GameRunner`):
+The Mac app (`SaveKeeper` in `AppModel.swift`, called from `GameApp.swift`):
 
-- When it opens a game folder, and then at each news from iCloud while no game runs (`keepSynced`). So the saves are on the Mac before the player clicks Play.
-- Before it starts the game. Play waits at most 30 seconds, and the launcher shows "Getting your saves from iCloud…". A game that starts with an old save puts that save over the newer one when it ends.
-- When the game ends.
-- The iCloud row in the Game pane and the output log show the result.
-- A `--snapshot` run does not sync.
+- Before the game starts. The start waits at most 10 seconds, and after a moment the app shows "Getting your saves from iCloud…". A game that starts with an old save puts that save over the newer one when it ends.
+- At each news from iCloud until a minute after the start. When that brought a newer save, the game loads its saves again at once. Later the player plays on from the save that is here.
+- When the game ended, before the app quits. It waits at most 10 seconds.
+- The iCloud row in Settings, Advanced, Files shows the result, and the app prints it.
+- A test run does not sync (below).
 
 The iPad app (`Host_SyncSaves` in `ios/Zelda3/Host.swift`, called from `main.c` and `SceneDelegate.m`):
 
@@ -93,29 +93,30 @@ iCloud needs the iCloud entitlement. The entitlement needs a signature of the de
 - iPad: `ios/Zelda3.entitlements`. Xcode signs the app (app ID `com.tenneytech.zelda3`).
 - Mac: `launcher/Resources/Zelda3Launcher.entitlements`. `launcher/build-app.sh` builds the app and then lets Xcode sign it. `launcher/Zelda3Launcher.xcodeproj` has one target with one step, which copies the app that the script made. Xcode adds the profile and the signature (app ID `com.tenneytech.zelda3-launcher`). The script runs `clean build`, because Xcode does not sign again when only the copy step has new work.
 - Apple TV: `ios/Zelda3TV.entitlements`, CloudKit only.
-- `launcher/build-app.sh --adhoc`, or a Mac with no "Apple Development" identity, gives an app with an ad-hoc signature. That app runs and does not sync. Its iCloud row says "Not available" after a game.
+- `launcher/build-app.sh --adhoc`, or a Mac with no "Apple Development" identity, gives an app with an ad-hoc signature. That app has no CloudKit, so its saves do not reach the Apple TV. On a Mac that is signed in to iCloud it can still sync with the folder in iCloud Drive.
+- A test must not touch the player's saves: with `--data-folder`, `--folder`, `--rom`, `--snapshot` or `--change` the Mac app does not sync, whatever its signature is. `--sync` turns the sync on for a test of the sync itself.
 
 Both `Info.plist` files have `NSUbiquitousContainers`, so the folder shows in iCloud Drive. iOS reads a change to that key only with a new `CFBundleVersion`.
 
 ## Test it
 
 - The logic: `swift test` (suite "Save sync") runs `SaveSync.run` on two temporary folders, the plan for CloudKit on dates, and the order of a whole sync with parts of the test's own.
-- CloudKit, with no click and in a zone of the test's own. The launcher must be the team-signed build. Two scratch folders are two devices.
-  1. `"launcher/build/Zelda3 Launcher.app/Contents/MacOS/Zelda3Launcher" --cloud-saves <folder> <zone>` syncs a scratch folder of saves with a zone, and prints the names that changed in the folder. Use a zone name of your own, as `Zelda3Test`. The players' zone is `Saves`: never sync it with a folder that has other files than the player's saves.
+- CloudKit, with no click and in a zone of the test's own. The app must be the team-signed build. Two scratch folders are two devices.
+  1. `launcher/build/Zelda3.app/Contents/MacOS/Zelda3Launcher --cloud-saves <folder> <zone>` syncs a scratch folder of saves with a zone, and prints the names that changed in the folder. Use a zone name of your own, as `Zelda3Test`. The players' zone is `Saves`: never sync it with a folder that has other files than the player's saves.
   2. `--cloud-forget <zone>` removes the zone. Do this at the end of the test.
 - The Mac, with no click and away from the real saves:
-  1. Copy the app out of the repo, and set a scratch folder up: `--data-folder <path> --setup-with-rom <rom>`.
+  1. Copy the app out of the repo, and set a scratch folder up: start it with `--data-folder <path> --rom <rom>` and quit.
   2. In the scratch `zelda3.user.ini`, set `Autosave = 0`, `Fullscreen = 0` and `WindowScale = 1`.
-  3. Start the game with `--data-folder <path> --play`. End the game with a signal to the game's process (the launcher's child).
+  3. Start the app with `--data-folder <path> --sync`. End it with SIGTERM.
   4. Use slot numbers that the player does not use (`save7.sav` to `save9.sav`). Put a file in the scratch `saves` folder or in the iCloud folder, start or end the game, and look at the other folder.
   5. Remove the test files from the iCloud folder at once, before another device takes them. A device that took them gives them back.
 - The iPad: the app prints `iCloud: saves synced, <n> newer here` or `iCloud: not available` to its console (`xcrun devicectl device process launch --device <UDID> --console com.tenneytech.zelda3`). The game prints `*** Saving slot 0` and `*** Loading slot 0` there. When the console process ends, the app on the iPad ends too.
 - The two devices together. This test uses the player's real autosave, because `devicectl` cannot remove a file on the iPad: a test file in the iPad's `saves` folder stays, and it comes back to iCloud after each removal there.
   1. Copy the iPad's `Documents/saves/save0.sav` off first (`devicectl device copy from`).
   2. Leave the game on the iPad in its save menu. Then a test game on the Mac changes nothing in its few seconds.
-  3. Mac to iPad: start the Mac game from a scratch folder with `Autosave = 1` and `--play`, wait for `"in_game":true` from `http://127.0.0.1:48151/state`, and end the game with a signal. The iPad's console prints `1 newer here` and `*** Loading slot 0`.
-  4. iPad to Mac: start another app on the iPad (`devicectl device process launch --device <UDID> com.apple.Preferences`). The console prints `*** Saving slot 0`, and the save comes to the scratch folder of the open Mac launcher.
-- Stop a test game that did not load the player's save with `kill -9`. A normal end writes its autosave, and that autosave goes to every device.
+  3. Mac to iPad: start the Mac app with a scratch folder that has `Autosave = 1` and with `--sync`, wait for `"in_game":true` from `http://127.0.0.1:48151/state`, and end the game with a signal. The iPad's console prints `1 newer here` and `*** Loading slot 0`.
+  4. iPad to Mac: start another app on the iPad (`devicectl device process launch --device <UDID> com.apple.Preferences`). The console prints `*** Saving slot 0`, and the save comes to the scratch folder of the open Mac app in the first minute after its start.
+- Stop a test with `--sync` that did not load the player's save with `kill -9`. A normal end writes its autosave, and that autosave goes to every device.
 - The state of iCloud on the Mac: `brctl status iCloud.com.tenneytech.zelda3`, and `brctl monitor -S docs iCloud.com.tenneytech.zelda3` for the files. A file's `URLResourceValues` tell if it is current (`ubiquitousItemDownloadingStatus`) and if it has conflict versions (`ubiquitousItemHasUnresolvedConflicts`). `FileManager.evictUbiquitousItem(at:)` takes a file off the Mac for a test.
 
 ## Checked (2026-12-15)
@@ -168,7 +169,7 @@ The Apple TV had saves that were newer than iCloud's.
 - A save that the iPad gives to the zone. The iPad only got files.
 - A CloudKit request on a device with no network: how soon it ends.
 - An Apple TV whose folder tvOS emptied.
-- A real click on Play in the launcher. The tests used `--play`.
+- The Mac app since the launcher went away (2026-12-25): its sync with the team's signature, and news from another device in its first minute.
 - The player's real `saves` folder on the Mac. Every Mac test used a scratch folder.
 - News that comes during a sync. Only the autosave changed in the tests on two devices.
 - A conflict version on the iPad. In the test with two saves 3 seconds apart, a check each second on the Mac saw no conflict version.

@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Builds the game for the one-app build as a static library, for Apple silicon and
-# Intel, macOS 15 and later. launcher/build-app.sh links it into the launcher, with the
-# static SDL2 (build-sdl2.sh). The game's main() has the name zelda3_main in it.
+# Intel, macOS 15 and later. launcher/build-app.sh links it into the app, with the static
+# SDL2 (build-sdl2.sh). The game's main() has the name zelda3_main in it, and ZELDA3_MAC_APP
+# gives it the app's settings over the game (src/main.c).
 # It builds in build/universal from a fresh copy of the sources, so the objects of a
 # normal `make` stay as they are.
 #
@@ -21,7 +22,7 @@ cd "$out"
 srcs=(src/*.c snes/*.c third_party/gl_core/gl_core_3_1.c third_party/opus-1.3.1-stripped/opus_decoder_amalgam.c)
 objs=(${srcs/%.c/.o})
 PATH="$root/build/sdl2/bin:$PATH" make -j"$(sysctl -n hw.ncpu)" $objs \
-  CC="cc -arch arm64 -arch x86_64 -mmacosx-version-min=$min_macos -DZELDA3_MAIN=zelda3_main" > build.log 2>&1 || {
+  CC="cc -arch arm64 -arch x86_64 -mmacosx-version-min=$min_macos -DZELDA3_MAIN=zelda3_main -DZELDA3_MAC_APP" > build.log 2>&1 || {
   tail -30 build.log >&2
   exit 1
 }

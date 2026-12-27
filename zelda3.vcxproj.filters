@@ -184,6 +184,9 @@
     <ClCompile Include="src\modern.c">
       <Filter>Zelda</Filter>
     </ClCompile>
+    <ClCompile Include="src\between.c">
+      <Filter>Zelda</Filter>
+    </ClCompile>
     <ClCompile Include="src\seamless.c">
       <Filter>Zelda</Filter>
     </ClCompile>
@@ -466,6 +469,9 @@
       <Filter>Zelda</Filter>
     </ClInclude>
     <ClInclude Include="src\modern.h">
+      <Filter>Zelda</Filter>
+    </ClInclude>
+    <ClInclude Include="src\between.h">
       <Filter>Zelda</Filter>
     </ClInclude>
     <ClInclude Include="src\seamless.h">

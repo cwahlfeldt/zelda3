@@ -176,6 +176,7 @@
         {
           "name" : "Rendering",
           "settings" : [
+            "Graphics.FrameRate",
             "Graphics.LinearFiltering",
             "Graphics.NewRenderer"
           ]
@@ -403,6 +404,24 @@
       "key" : "OutputMethod",
       "kind" : "choice",
       "label" : "Output method",
+      "section" : "Graphics"
+    },
+    {
+      "builtIn" : "60",
+      "choices" : [
+        {
+          "label" : "60 frames a second",
+          "value" : "60"
+        },
+        {
+          "label" : "120 frames a second",
+          "value" : "120"
+        }
+      ],
+      "help" : "120 draws a picture between every two frames, on a screen of 120 Hz or more. The game keeps its speed. Needs the optimized renderer, and no shader or the 3D look.",
+      "key" : "FrameRate",
+      "kind" : "choice",
+      "label" : "Frame rate",
       "section" : "Graphics"
     },
     {

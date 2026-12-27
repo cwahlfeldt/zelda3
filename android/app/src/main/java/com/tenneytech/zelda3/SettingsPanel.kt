@@ -113,6 +113,8 @@ class SettingsPanel(private val activity: GameActivity, private val settings: Se
         header("Picture")
         toggle("3D Look", "The world leans back like a small model on a table, with shadows and soft edges. Hearts, text and menus stay flat and sharp.",
             { settings.diorama }) { settings.diorama = it }
+        toggle("120 Frames a Second", "Everything moves in twice as many steps on a 120 Hz screen. The game keeps its normal speed. It uses more battery.",
+            { settings.smooth }) { settings.smooth = it }
         header("Controls")
         choice("On-screen controls", "Automatic shows them while no controller is connected.",
             TouchControls.entries.map { Option(it.name, it.title) }, { TouchControls.read(activity.preferences).name }) {

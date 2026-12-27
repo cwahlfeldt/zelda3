@@ -47,6 +47,12 @@ void HdmaSetup(uint32 addr6, uint32 addr7, uint8 transfer_unit, uint8 reg6, uint
 void ZeldaInitialize();
 void ZeldaReset(bool preserve_sram);
 void ZeldaDrawPpuFrame(uint8 *pixel_buffer, size_t pitch, uint32 render_flags);
+// Draws the last frame again from what the PPU holds now, with no step of any animation: first
+// Begin gives the PPU that frame's shape (false when a table moves the layers line by line, so
+// the caller can not), then the caller can move things, then Draw. The caller puts the PPU back
+// (src/between.c).
+bool ZeldaBeginPpuFrameAgain(void);
+void ZeldaDrawPpuFrameAgain(uint8 *pixel_buffer, size_t pitch);
 void ZeldaRunFrameInternal(uint16 input, int run_what);
 bool ZeldaRunFrame(int input_state);
 void LoadSongBank(const uint8 *p);

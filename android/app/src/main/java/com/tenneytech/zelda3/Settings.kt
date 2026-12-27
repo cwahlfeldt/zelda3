@@ -128,6 +128,12 @@ class Settings(private val folder: File, val schema: Schema) {
         get() = get(output).startsWith("OpenGL") && get(shader) == DIORAMA
         set(on) = write(if (on) listOf(output to "OpenGL", shader to DIORAMA) else listOf(output to default(output), shader to ""))
 
+    /** 120 pictures a second, as in `Diorama.swift`. */
+    var smooth: Boolean
+        get() = get(frameRate) == "120"
+        set(on) = set(frameRate, if (on) "120" else "60")
+
+    private val frameRate get() = schema.setting("Graphics.FrameRate")
     private val output = Setting(JSONObject("""{"section":"Graphics","key":"OutputMethod","label":"","kind":"choice","builtIn":"SDL"}"""))
     private val shader = Setting(JSONObject("""{"section":"Graphics","key":"Shader","label":"","kind":"choice","builtIn":""}"""))
 

@@ -5,12 +5,11 @@ import Testing
 /// The one-app build: the game inside the app's own program, its files in Application Support.
 @Suite("One-app build")
 struct BundledGameTests {
-    /// A fake app with its program (`Contents/MacOS/Zelda3Launcher`, which holds the game)
-    /// and `Contents/Resources/zelda3.ini`, in a new temporary folder.
-    private func makeApp(withGame: Bool = true) throws -> (app: Bundle, root: URL) {
+    /// A fake app with `Contents/Resources/zelda3.ini`, in a new temporary folder.
+    private func makeApp(withIni: Bool = true, withRom: Bool = false) throws -> (app: Bundle, root: URL) {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appending(path: "zelda3-bundle-\(UUID().uuidString)", directoryHint: .isDirectory)
-        let contents = root.appending(path: "Zelda3 Launcher.app/Contents", directoryHint: .isDirectory)
+        let contents = root.appending(path: "Zelda3.app/Contents", directoryHint: .isDirectory)
         try fm.createDirectory(at: contents.appending(path: "MacOS"), withIntermediateDirectories: true)
         try fm.createDirectory(at: contents.appending(path: "Resources"), withIntermediateDirectories: true)
         let plist = """
@@ -21,31 +20,35 @@ struct BundledGameTests {
             </dict></plist>
             """
         try plist.write(to: contents.appending(path: "Info.plist"), atomically: true, encoding: .utf8)
-        try "[General]\r\nAutosave = 0\r\n".write(to: contents.appending(path: "Resources/zelda3.ini"), atomically: true, encoding: .utf8)
-        if withGame {
-            let game = contents.appending(path: "MacOS/Zelda3Launcher")
-            try "#!/bin/sh\n".write(to: game, atomically: true, encoding: .utf8)
-            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: game.path(percentEncoded: false))
+        if withIni {
+            try "[General]\r\nAutosave = 0\r\n".write(to: contents.appending(path: "Resources/zelda3.ini"), atomically: true, encoding: .utf8)
         }
-        return (try #require(Bundle(url: root.appending(path: "Zelda3 Launcher.app"))), root)
+        if withRom { try Data("rom".utf8).write(to: contents.appending(path: "Resources/zelda3.sfc")) }
+        return (try #require(Bundle(url: root.appending(path: "Zelda3.app"))), root)
     }
 
-    @Test func findsTheGameInsideTheApp() throws {
+    @Test func keepsItsFilesInTheAppsOwnFolder() throws {
         let (app, root) = try makeApp()
         defer { try? FileManager.default.removeItem(at: root) }
         let folder = root.appending(path: "Support/Zelda3", directoryHint: .isDirectory)
         let install = try #require(GameInstall.bundled(in: app, folder: folder))
         #expect(install.isBundled)
-        #expect(install.binary.lastPathComponent == "Zelda3Launcher")
-        #expect(install.arguments == ["--game"])
-        #expect(install.binary.path(percentEncoded: false).contains(".app/Contents/MacOS/"))
         #expect(install.templateIni == folder.standardizedFileURL.appending(path: "zelda3.ini"))
         #expect(!GameInstall(folder: folder).isBundled)
-        #expect(GameInstall(folder: folder).arguments.isEmpty)
     }
 
-    @Test func anAppWithoutTheGameIsNotBundled() throws {
-        let (app, root) = try makeApp(withGame: false)
+    /// Only `build-app.sh --rom` puts a ROM in the app.
+    @Test func findsTheRomOfTheOwnersApp() throws {
+        let (app, root) = try makeApp()
+        defer { try? FileManager.default.removeItem(at: root) }
+        #expect(GameInstall.rom(in: app) == nil)
+        let (own, ownRoot) = try makeApp(withRom: true)
+        defer { try? FileManager.default.removeItem(at: ownRoot) }
+        #expect(GameInstall.rom(in: own)?.lastPathComponent == "zelda3.sfc")
+    }
+
+    @Test func anAppWithNoIniHasNoFolder() throws {
+        let (app, root) = try makeApp(withIni: false)
         defer { try? FileManager.default.removeItem(at: root) }
         #expect(GameInstall.bundled(in: app) == nil)
     }
@@ -93,22 +96,56 @@ struct BundledGameTests {
         #expect(try text("crt.glsl") == "mine")
     }
 
-    @Test func aSourceFolderAboveTheAppWinsOverTheGameInside() throws {
+    @Test func onlyAnAppInsideTheRepoUsesTheRepo() throws {
         let (app, root) = try makeApp()
         defer { try? FileManager.default.removeItem(at: root) }
-        let bundled = try #require(GameInstall.bundled(in: app, folder: root.appending(path: "Support")))
-        let executable = app.bundleURL.appending(path: "Contents/MacOS/Zelda3Launcher")
+        #expect(GameInstall.sourceFolder(above: app.bundleURL.appending(path: "Contents/MacOS/Zelda3Launcher")) == nil)
+        #expect(GameInstall.sourceFolder(above: nil) == nil)
 
-        // No game folder above the app: the game inside it wins over a remembered folder.
         let repo = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let found = try #require(GameInstall.locate(from: executable, remembered: repo.path(percentEncoded: false), bundled: bundled))
-        #expect(found.isBundled)
-
-        // A source folder above the app (the app in launcher/build) wins.
-        let inRepo = repo.appending(path: "launcher/build/Zelda3 Launcher.app/Contents/MacOS/Zelda3Launcher")
-        let dev = try #require(GameInstall.locate(from: inRepo, remembered: nil, bundled: bundled))
+        let dev = try #require(GameInstall.sourceFolder(above: repo.appending(path: "launcher/build/Zelda3.app/Contents/MacOS/Zelda3Launcher")))
         #expect(!dev.isBundled)
         #expect(dev.folder == repo.standardizedFileURL)
+    }
+
+    /// The app moved from the repo to another place, so it changes from the repo to its own folder.
+    @Test func bringsTheSavesAndSettingsAlongOnce() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appending(path: "zelda3-along-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? fm.removeItem(at: root) }
+        let old = GameInstall(folder: root.appending(path: "old", directoryHint: .isDirectory))
+        let new = GameInstall(folder: root.appending(path: "new", directoryHint: .isDirectory))
+        try fm.createDirectory(at: old.saves, withIntermediateDirectories: true)
+        try fm.createDirectory(at: old.folder.appending(path: "sprites"), withIntermediateDirectories: true)
+        func write(_ text: String, _ url: URL) throws { try text.write(to: url, atomically: true, encoding: .utf8) }
+        func read(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
+        try write("old save", old.saves.appending(path: "save0.sav"))
+        try write("other", old.saves.appending(path: "notes.txt"))
+        try write("old settings", old.userIni)
+        try write("sprite", old.folder.appending(path: "sprites/a.zspr"))
+        try write("not to copy", old.folder.appending(path: "zelda3_assets.dat"))
+
+        try new.bringAlong(from: old)
+        #expect(read(new.saves.appending(path: "save0.sav")) == "old save")
+        #expect(read(new.userIni) == "old settings")
+        #expect(read(new.folder.appending(path: "sprites/a.zspr")) == "sprite")
+        #expect(read(new.saves.appending(path: "notes.txt")) == nil)
+        #expect(!new.hasGameData)
+        // The old folder keeps its files.
+        #expect(read(old.saves.appending(path: "save0.sav")) == "old save")
+        #expect(read(old.userIni) == "old settings")
+
+        // The next starts change nothing: the new folder has its own save now.
+        try write("new save", new.saves.appending(path: "save0.sav"))
+        try fm.removeItem(at: new.userIni)
+        try write("older slot", old.saves.appending(path: "save1.sav"))
+        try new.bringAlong(from: old)
+        #expect(read(new.saves.appending(path: "save0.sav")) == "new save")
+        #expect(read(new.saves.appending(path: "save1.sav")) == nil)
+        #expect(read(new.userIni) == nil)
+
+        // An old folder that is gone is no error.
+        try GameInstall(folder: root.appending(path: "third")).bringAlong(from: GameInstall(folder: root.appending(path: "gone")))
     }
 }

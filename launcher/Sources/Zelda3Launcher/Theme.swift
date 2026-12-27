@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Colors and controls for the launcher window.
+/// The colors of the app's own screens.
 enum Theme {
     static let gold = Color(red: 1.0, green: 0.84, blue: 0.38)
     static let goldDeep = Color(red: 0.86, green: 0.6, blue: 0.16)
@@ -69,43 +69,19 @@ struct TriforceEmblem: View {
     }
 }
 
-/// The launcher's big buttons.
-struct LauncherButtonStyle: ButtonStyle {
-    var prominent = false
-
+/// The gold button of the first screen.
+struct GoldButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        LauncherButton(configuration: configuration, prominent: prominent)
-    }
-
-    private struct LauncherButton: View {
-        let configuration: ButtonStyleConfiguration
-        let prominent: Bool
-        @Environment(\.isEnabled) private var isEnabled
-        @State private var hovering = false
-
-        var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-            configuration.label
-                .font(.system(size: prominent ? 17 : 14, weight: .bold))
-                .labelStyle(.titleAndIcon)
-                .padding(.horizontal, prominent ? 34 : 18)
-                .frame(minWidth: prominent ? 150 : 0, minHeight: prominent ? 48 : 40)
-                .foregroundStyle(prominent ? Theme.ink : .white)
-                .background {
-                    if prominent {
-                        shape.fill(Theme.goldFill)
-                    } else {
-                        shape.fill(.white.opacity(hovering ? 0.18 : 0.11))
-                    }
-                }
-                .overlay(shape.strokeBorder(.white.opacity(prominent ? 0.45 : 0.16), lineWidth: 1))
-                .brightness(prominent && hovering ? 0.05 : 0)
-                .shadow(color: prominent && isEnabled ? Theme.gold.opacity(0.35) : .clear, radius: 14, y: 2)
-                .scaleEffect(configuration.isPressed ? 0.97 : 1)
-                .opacity(isEnabled ? 1 : 0.45)
-                .contentShape(shape)
-                .onHover { hovering = $0 }
-                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-        }
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        configuration.label
+            .font(.system(size: 17, weight: .bold))
+            .padding(.horizontal, 34)
+            .frame(minHeight: 48)
+            .foregroundStyle(Theme.ink)
+            .background(Theme.goldFill, in: shape)
+            .overlay(shape.strokeBorder(.white.opacity(0.45), lineWidth: 1))
+            .shadow(color: Theme.gold.opacity(0.35), radius: 14, y: 2)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .contentShape(shape)
     }
 }
